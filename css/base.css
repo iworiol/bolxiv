@@ -2361,6 +2361,7 @@ input[type=file] {
   grid-template-columns:minmax(0,1fr) 38px 38px 24px!important;
 }
 .right .object-toggle {
+  --object-state-icon-size:16px;
   box-sizing:border-box;
   width:38px!important;
   min-width:38px!important;
@@ -2382,8 +2383,10 @@ input[type=file] {
 }
 .right .object-toggle svg {
   display:block;
-  width:16px;
-  height:16px;
+}
+.object-state-control svg {
+  width:var(--object-state-icon-size,17px);
+  height:var(--object-state-icon-size,17px);
   fill:none;
   stroke:currentColor;
   stroke-width:2;
@@ -2408,13 +2411,6 @@ input[type=file] {
   cursor:pointer;
 }
 .property-icon-toggle svg {
-  width:17px;
-  height:17px;
-  fill:none;
-  stroke:currentColor;
-  stroke-width:2;
-  stroke-linecap:round;
-  stroke-linejoin:round;
   pointer-events:none;
 }
 .property-icon-toggle .toggle-off {

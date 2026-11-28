@@ -48,7 +48,7 @@ function handleObjectMembershipDrop(event){
  const inside=groupRow&&!wholeGroup&&fraction>=.25&&fraction<=.75;
  const after=fraction>.5;
  event.preventDefault();event.stopImmediatePropagation();
- list.querySelectorAll('.drag-over,.drop-before,.drop-after').forEach(node=>node.classList.remove('drag-over','drop-before','drop-after'));
+ list.querySelectorAll('.drag-over,.drop-before,.drop-after').forEach(node=>clearListDropState(node));
  if(event.type==='dragover'){
   const guide=row||last;
   if(inside)guide.classList.add('drag-over');
@@ -70,8 +70,8 @@ function handleObjectMembershipDrop(event){
 function bindGroupMemberReorder(row,item){
  row.draggable=!boardReadOnly&&!phaseComparisonActive();const handle=row.querySelector('.object-index');handle.title='ドラッグしてレイヤー順やグループの所属を変更';
  row.ondragstart=e=>{if(boardReadOnly||phaseComparisonActive()){e.preventDefault();return}e.stopPropagation();e.dataTransfer.setData('application/x-tactica-group-member',item.id);e.dataTransfer.effectAllowed='move'};
- row.ondragover=e=>{const types=Array.from(e.dataTransfer.types);if(!types.includes('application/x-tactica-group-member')&&!types.includes('application/x-tactica-layer'))return;e.preventDefault();const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;row.classList.add('drag-over');row.classList.toggle('drop-after',after);row.classList.toggle('drop-before',!after)};
- row.ondragleave=()=>row.classList.remove('drag-over','drop-before','drop-after');row.ondrop=e=>{e.preventDefault();e.stopPropagation();row.classList.remove('drag-over','drop-before','drop-after');const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2,member=e.dataTransfer.getData('application/x-tactica-group-member');if(member)moveGroupMember(member,item.id,after);else{const group=e.dataTransfer.getData('application/x-tactica-layer');if(group)moveObjectLayerBlock(group,item.id,after)}};
+ row.ondragover=e=>{const types=Array.from(e.dataTransfer.types);if(!types.includes('application/x-tactica-group-member')&&!types.includes('application/x-tactica-layer'))return;e.preventDefault();const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;setListDropState(row,{over:true,after,before:!after})};
+ row.ondragleave=()=>clearListDropState(row);row.ondrop=e=>{e.preventDefault();e.stopPropagation();clearListDropState(row);const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2,member=e.dataTransfer.getData('application/x-tactica-group-member');if(member)moveGroupMember(member,item.id,after);else{const group=e.dataTransfer.getData('application/x-tactica-layer');if(group)moveObjectLayerBlock(group,item.id,after)}};
 }
 function changeObjectLayerPriority(ids,action){
  if(individualGroupSelectionActive()&&ids.length===1&&ids[0]===individualGroupSelection.id){
@@ -455,9 +455,9 @@ function openCanvasObjectContextMenu(id,x,y){
  openObjectContextMenu(id,x,y);
  if(changed){const revision=++selectionPanelsRevision,board=data,ids=selectedIds.join('|');requestAnimationFrame(()=>requestAnimationFrame(()=>{if(revision!==selectionPanelsRevision||data!==board||selectedIds.join('|')!==ids)return;renderSelectionOnly()}))}
 }
-function openObjectContextMenu(id,x,y,opener=null){let menu=$('#objectContextMenu'),item=current().find(o=>o.id===id);if(!item)return;document.getElementById('canvasContextMenu')?.dispatchEvent(new Event('dismiss-canvas-menu'));menu._opener=opener;menu._openerResolver=opener?()=>document.querySelector('#objectList .object-row[data-id="'+id+'"] .phone-row-actions'):null;if(!selectedIds.includes(id)){selected=id;selectedIds=[id]}normalizeObjectSelection();const groupMenu=document.getElementById('contextGroupMenu'),groupToggle=document.getElementById('contextGroupMenuToggle'),register=document.getElementById('contextPresetToggle');if(groupMenu)groupMenu.hidden=true;if(groupToggle)groupToggle.setAttribute('aria-expanded','false');if(register){const canReuseSvg=selectedIds.length===1&&current().some(o=>o.id===selectedIds[0]&&o.type==='icon'&&o.svgPreset===true);register.hidden=selectedIds.length<2&&!canReuseSvg;document.getElementById('contextRegisterPreset').hidden=selectedIds.length<2;document.getElementById('contextPresetSeparator').hidden=register.hidden;register.disabled=selectionHasImportedImages()||boardReadOnly||phaseComparisonActive()||!!window.Bolxiv?.pngPreview?.active||register.hidden}const presetMenu=document.getElementById('contextPresetMenu');if(presetMenu){presetMenu.hidden=true;presetMenu._openedByHover=false;register.setAttribute('aria-expanded','false')}menu.dataset.id=id;menu.dataset.ids=JSON.stringify(selectedIds);syncObjectGroupMenu();document.getElementById('contextPaste').disabled=boardReadOnly||phaseComparisonActive()||!clipboardObjects.length;let items=current().filter(o=>selectedIds.includes(o.id)),sameType=items.every(o=>o.type===item.type);for(let [id,key,on,labelOn,labelOff] of [['contextVisibility','visible',items.every(o=>o.visible!==false),'表示にする','非表示にする'],['contextEditable','locked',items.every(o=>!o.locked),'編集可にする','編集不可にする']]){let button=$('#'+id);button.disabled=key!=='locked'&&!sameType&&!selectedObjectGroup().length;button.textContent=on?labelOff:labelOn;button.dataset.key=key;button.dataset.value=String(key==='locked'?on:!on)}$('#contextDelete').hidden=selectedObjectGroup().length>0;$('#contextDelete').disabled=!selectedIds.some(selectedId=>!current().find(o=>o.id===selectedId)?.locked);$("#contextSwapPosition").disabled=boardReadOnly||phaseComparisonActive()||selectedIds.length!==2||items.some(o=>o.locked);addPhoneMenuClose(menu,closeObjectContextMenu);menu.hidden=false;let width=menu.offsetWidth,height=menu.offsetHeight;menu.style.left=Math.max(4,Math.min(x,innerWidth-width-4))+'px';menu.style.top=Math.max(4,Math.min(y,innerHeight-height-4))+'px'}
+function openObjectContextMenu(id,x,y,opener=null){let menu=$('#objectContextMenu'),item=current().find(o=>o.id===id);if(!item)return;document.getElementById('canvasContextMenu')?.dispatchEvent(new Event('dismiss-canvas-menu'));menu._opener=opener;menu._menuTrigger=opener;menu._openerResolver=opener?()=>document.querySelector('#objectList .object-row[data-id="'+id+'"] .phone-row-actions'):null;if(!selectedIds.includes(id)){selected=id;selectedIds=[id]}normalizeObjectSelection();const groupMenu=document.getElementById('contextGroupMenu'),groupToggle=document.getElementById('contextGroupMenuToggle'),register=document.getElementById('contextPresetToggle');if(groupMenu)setMenuOpen(groupMenu,false);if(groupToggle)groupToggle.setAttribute('aria-expanded','false');if(register){const canReuseSvg=selectedIds.length===1&&current().some(o=>o.id===selectedIds[0]&&o.type==='icon'&&o.svgPreset===true);register.hidden=selectedIds.length<2&&!canReuseSvg;document.getElementById('contextRegisterPreset').hidden=selectedIds.length<2;document.getElementById('contextPresetSeparator').hidden=register.hidden;register.disabled=selectionHasImportedImages()||boardReadOnly||phaseComparisonActive()||!!window.Bolxiv?.pngPreview?.active||register.hidden}const presetMenu=document.getElementById('contextPresetMenu');if(presetMenu){setMenuOpen(presetMenu,false);presetMenu._openedByHover=false;register.setAttribute('aria-expanded','false')}menu.dataset.id=id;menu.dataset.ids=JSON.stringify(selectedIds);syncObjectGroupMenu();document.getElementById('contextPaste').disabled=boardReadOnly||phaseComparisonActive()||!clipboardObjects.length;let items=current().filter(o=>selectedIds.includes(o.id)),sameType=items.every(o=>o.type===item.type);for(let [id,key,on,labelOn,labelOff] of [['contextVisibility','visible',items.every(o=>o.visible!==false),'表示にする','非表示にする'],['contextEditable','locked',items.every(o=>!o.locked),'編集可にする','編集不可にする']]){let button=$('#'+id);button.disabled=key!=='locked'&&!sameType&&!selectedObjectGroup().length;button.textContent=on?labelOff:labelOn;button.dataset.key=key;button.dataset.value=String(key==='locked'?on:!on)}$('#contextDelete').hidden=selectedObjectGroup().length>0;$('#contextDelete').disabled=!selectedIds.some(selectedId=>!current().find(o=>o.id===selectedId)?.locked);$("#contextSwapPosition").disabled=boardReadOnly||phaseComparisonActive()||selectedIds.length!==2||items.some(o=>o.locked);addPhoneMenuClose(menu,closeObjectContextMenu);setMenuOpen(menu,true);let width=menu.offsetWidth,height=menu.offsetHeight;menu.style.left=Math.max(4,Math.min(x,innerWidth-width-4))+'px';menu.style.top=Math.max(4,Math.min(y,innerHeight-height-4))+'px'}
 
-function closeObjectContextMenu(){const groupMenu=document.getElementById('contextGroupMenu');if(groupMenu)groupMenu.hidden=true;document.getElementById('contextGroupMenuToggle')?.setAttribute('aria-expanded','false');let menu=$('#objectContextMenu');if(menu)menu.hidden=true;let layerMenu=$('#layerContextMenu');if(layerMenu)layerMenu.hidden=true}
+function closeObjectContextMenu(){const groupMenu=document.getElementById('contextGroupMenu');if(groupMenu)setMenuOpen(groupMenu,false);document.getElementById('contextGroupMenuToggle')?.setAttribute('aria-expanded','false');let menu=$('#objectContextMenu');if(menu)setMenuOpen(menu,false);let layerMenu=$('#layerContextMenu');if(layerMenu)setMenuOpen(layerMenu,false)}
 
 function removeObject(id,individual=false){if(boardReadOnly||phaseComparisonActive())return;const ids=individual?[id]:objectGroupIds(id);if(current().some(o=>ids.includes(o.id)&&o.locked))return;recordHistory();data.pages[data.page]=current().filter(o=>!ids.includes(o.id));selectedIds=selectedIds.filter(x=>!ids.includes(x));selected=selectedIds[selectedIds.length-1]||null;renderAndSave()}
 
@@ -520,23 +520,23 @@ function renderObjectList(){
   const start=objectNumber+1;objectNumber+=items.length;const number=value=>String(value).padStart(2,'0');const item=items[0],source=rows.get(item.id);if(!source)return;
   if(!item.objectGroupId){source.querySelector('.object-index').textContent=number(start);fragment.append(source);return}
   const groupId=item.objectGroupId,expanded=box._expandedObjectGroups.has(groupId),ids=items.map(o=>o.id),name=objectGroupName(items),row=source.cloneNode(true);
-  row.className='object-row object-group-row'+(expanded?' object-group-expanded':'')+(ids.every(id=>selectedIds.includes(id))?' selected':'');row.dataset.id=item.id;row.dataset.objectGroupId=groupId;row.draggable=!boardReadOnly&&!phaseComparisonActive();row.hidden=false;row.removeAttribute('aria-hidden');
+  row.className='object-row object-group-row'+(expanded?' object-group-expanded':'')+(ids.every(id=>selectedIds.includes(id))?' selected':'');configureListRow(row,{group:true});row.dataset.id=item.id;row.dataset.objectGroupId=groupId;row.draggable=!boardReadOnly&&!phaseComparisonActive();row.hidden=false;row.removeAttribute('aria-hidden');
   row.querySelectorAll('.phone-row-actions,.group-member-status').forEach(n=>n.remove());for(const control of row.querySelectorAll('button,input'))control.disabled=false;
   const label=row.querySelector('.object-name');label.hidden=false;label.replaceChildren();const text=document.createElement('span');text.textContent=name;label.append(text);label.title=name+'：クリックで全体を選択、メニューから名前変更';
   const symbol=document.createElement('span');symbol.className='object-group-symbol';symbol.setAttribute('aria-hidden','true');symbol.innerHTML='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2" width="11" height="11" rx="1.5"/><rect x="7" y="7" width="11" height="11" rx="1.5" fill="#f0f4fa"/></svg>';row.insertBefore(symbol,label);
   function select(extend=false){individualGroupSelection=null;selectedIds=extend?toggleObjectGroup(item.id):ids.slice();selected=selectedIds.includes(item.id)?item.id:selectedIds.at(-1)||null;renderSelectionOnly()}
   label.onclick=e=>selectObjectListItem(item.id,e);
   row.title=name+'：行をドラッグしてグループ全体のレイヤー順を変更';row.querySelector('.object-index').textContent='';
-  const disclosure=document.createElement('button');disclosure.type='button';disclosure.className='object-group-disclosure';disclosure.innerHTML='<span class="group-disclosure-text">'+(expanded?'▾':'▸')+'</span><svg class="group-disclosure-arrow" viewBox="0 0 18 18" aria-hidden="true"><path d="'+(expanded?'M3 6h12l-6 7Z':'M6 3v12l7-6Z')+'"/></svg>';disclosure.setAttribute('aria-label',name+(expanded?'を折りたたむ':'を展開'));disclosure.setAttribute('aria-expanded',String(expanded));disclosure.title='クリック／タップで開閉、ドラッグ／長押しでグループ全体を並べ替え';disclosure.onclick=e=>{e.stopPropagation();if(expanded)box._expandedObjectGroups.delete(groupId);else box._expandedObjectGroups.add(groupId);renderObjectList()};row.insertBefore(disclosure,label);
+  const disclosure=createListGroupDisclosure({expanded,label:name+(expanded?'を折りたたむ':'を展開'),className:'object-group-disclosure',textClass:'group-disclosure-text',arrowClass:'group-disclosure-arrow'});disclosure.title='クリック／タップで開閉、ドラッグ／長押しでグループ全体を並べ替え';disclosure.onclick=e=>{e.stopPropagation();if(expanded)box._expandedObjectGroups.delete(groupId);else box._expandedObjectGroups.add(groupId);renderObjectList()};row.insertBefore(disclosure,label);
   const check=row.querySelector('.object-select-check');check.checked=ids.every(id=>selectedIds.includes(id));check.indeterminate=!check.checked&&ids.some(id=>selectedIds.includes(id));check.disabled=phaseComparisonActive();check.setAttribute('aria-label',name+'全体を選択');check.onclick=e=>e.stopPropagation();check.onchange=()=>{individualGroupSelection=null;const picked=new Set(selectedIds);for(const id of ids){if(check.checked)picked.add(id);else picked.delete(id)}selectedIds=[...picked];selected=selectedIds.at(-1)||null;renderSelectionOnly()};
   const editing=row.querySelector('.object-lock-toggle');editing.title='グループ全体を'+(items.some(o=>o.locked)?'編集可にする':'編集不可にする');editing.setAttribute('aria-label',editing.title);editing.disabled=boardReadOnly||phaseComparisonActive();editing.onclick=e=>{e.stopPropagation();setObjectState(ids,'locked',!items.some(o=>o.locked))};
-  const visibility=row.querySelector('.object-visibility-toggle');visibility.title='グループ全体を'+(items.every(o=>o.visible!==false)?'非表示にする':'表示する');visibility.setAttribute('aria-label',visibility.title);visibility.disabled=boardReadOnly||phaseComparisonActive();visibility.onclick=e=>{e.stopPropagation();if(boardReadOnly||phaseComparisonActive())return;recordHistory();const visible=!items.every(o=>o.visible!==false);for(const member of items)member.visible=visible;renderVisibilityAndSave(ids)};
+  const visibility=row.querySelector('.object-visibility-toggle');visibility.title='グループ全体を'+(items.every(o=>o.visible!==false)?'非表示にする':'表示する');visibility.setAttribute('aria-label',visibility.title);visibility.disabled=boardReadOnly||phaseComparisonActive();visibility.onclick=e=>{e.stopPropagation();setObjectState(ids,'visible',!items.every(o=>o.visible!==false))};
   syncGroupStateButton(editing,items.map(o=>!o.locked),'編集可否');syncGroupStateButton(visibility,items.map(o=>o.visible!==false),'表示状態');const del=row.querySelector('.object-delete');del.disabled=boardReadOnly||phaseComparisonActive();del.title='グループ解除（オブジェクトは残します）';del.setAttribute('aria-label',name+'のグループ解除（オブジェクトは残します）');del.onclick=e=>{e.stopPropagation();ungroupObjectGroup(groupId)};
   row.oncontextmenu=e=>{if(allowNativeContextMenu(e.target))return;e.preventDefault();e.stopPropagation();if(!selectedIds.includes(item.id))select();openObjectContextMenu(item.id,e.clientX,e.clientY)};
   row.ondragstart=e=>{if(boardReadOnly||phaseComparisonActive()){e.preventDefault();return}e.dataTransfer.setData('application/x-tactica-layer',item.id);e.dataTransfer.setData('application/x-tactica-object-group','1');e.dataTransfer.effectAllowed='move'};
-  row.ondragover=e=>{if(!Array.from(e.dataTransfer.types).includes('application/x-tactica-layer'))return;e.preventDefault();const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;row.classList.add('drag-over');row.classList.toggle('drop-after',after);row.classList.toggle('drop-before',!after)};
-  row.ondragleave=()=>row.classList.remove('drag-over','drop-before','drop-after');
-  row.ondrop=e=>{if(!Array.from(e.dataTransfer.types).includes('application/x-tactica-layer'))return;e.preventDefault();row.classList.remove('drag-over','drop-before','drop-after');moveObjectLayerBlock(e.dataTransfer.getData('application/x-tactica-layer'),item.id,e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2)};
+  row.ondragover=e=>{if(!Array.from(e.dataTransfer.types).includes('application/x-tactica-layer'))return;e.preventDefault();const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;setListDropState(row,{over:true,after,before:!after})};
+  row.ondragleave=()=>clearListDropState(row);
+  row.ondrop=e=>{if(!Array.from(e.dataTransfer.types).includes('application/x-tactica-layer'))return;e.preventDefault();clearListDropState(row);moveObjectLayerBlock(e.dataTransfer.getData('application/x-tactica-layer'),item.id,e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2)};
   fragment.append(row);
   for(const member of items){const child=rows.get(member.id);if(!child)continue;child.classList.add('object-group-member');child.classList.toggle('object-group-member-last',member===items[items.length-1]);child.classList.toggle('selected',individual&&selectedSet.has(member.id));child.hidden=!expanded;child.draggable=false;child.ondragstart=e=>e.preventDefault();child.ondragover=null;child.ondrop=null;child.querySelector('.object-index').textContent=number(start+items.indexOf(member));child.title=objectTitle(member)+'\n所属グループ：'+name+'\nクリック／タップでこのオブジェクトを個別編集';const memberName=child.querySelector('.object-name');memberName.title=child.title;for(const control of child.querySelectorAll('button,input'))control.disabled=true;memberName.disabled=phaseComparisonActive();memberName.onclick=e=>{e.stopPropagation();if(phaseComparisonActive())return;selectObjectListItem(member.id,e,true)};const memberCheck=child.querySelector('.object-select-check');memberCheck.disabled=phaseComparisonActive();memberCheck.checked=individual&&selectedSet.has(member.id);memberCheck.onchange=e=>{e.stopPropagation();selectIndividualGroupMember(member.id,true)};child.oncontextmenu=e=>{if(allowNativeContextMenu(e.target))return;e.preventDefault();e.stopPropagation();if(!individualGroupSelectionActive()||!selectedIds.includes(member.id))selectIndividualGroupMember(member.id);openObjectContextMenu(member.id,e.clientX,e.clientY)};const memberLock=child.querySelector('.object-lock-toggle'),memberVisibility=child.querySelector('.object-visibility-toggle');for(const button of [memberLock,memberVisibility])button.disabled=boardReadOnly||phaseComparisonActive();memberLock.title=member.locked?'このオブジェクトを編集可にする':'このオブジェクトを編集不可にする';memberLock.setAttribute('aria-label',memberLock.title);memberLock.onclick=e=>{e.stopPropagation();setObjectState([member.id],'locked',!member.locked)};memberVisibility.title=member.visible===false?'このオブジェクトを表示する':'このオブジェクトを非表示にする';memberVisibility.setAttribute('aria-label',memberVisibility.title);memberVisibility.onclick=e=>{e.stopPropagation();setObjectState([member.id],'visible',member.visible===false)};const memberDelete=child.querySelector('.object-delete');memberDelete.disabled=boardReadOnly||phaseComparisonActive()||!!member.locked;memberDelete.title='このオブジェクトを削除';memberDelete.setAttribute('aria-label',objectTitle(member)+'を削除');memberDelete.onclick=e=>{e.stopPropagation();if(matchMedia('(max-width:850px)').matches)confirmPhoneLayerDeletion(member.id,true);else removeObject(member.id,true)};bindGroupMemberReorder(child,member);fragment.append(child)}
  });
@@ -556,7 +556,7 @@ function renderFlatObjectList(preserveScroll=true){const box=$('#objectList');le
   if(box.children[i]!==previous){rememberScroll();box.insertBefore(previous,box.children[i]||null)}
   return;
  }
- let row=document.createElement('div');row._objectRowSignature=signature;row._refreshObject=next=>{o=next};row.className='object-row'+(selectedIds.includes(o.id)?' selected':'');row.draggable=true;row.dataset.id=o.id;let name=document.createElement('button');name.className='object-name';name.title=objectTitle(o)+'\nクリックで選択、Shift＋クリックで範囲選択、Ctrl＋クリックで追加・解除\n左ボタンでドラッグして並べ替え、右クリックで操作メニューを開く';row.title=name.title;let index=document.createElement('span');index.className='object-index';index.textContent=String(i+1).padStart(2,'0');{let img=document.createElement('img');img.className='object-name-icon';img.src=layerObjectIcon(o);img.alt='';name.appendChild(img)}let nameLabel=document.createElement('span');nameLabel.textContent=objectTitle(o);name.appendChild(nameLabel);name.onclick=e=>selectObjectListItem(o.id,e);row.oncontextmenu=e=>{if(allowNativeContextMenu(e.target))return;e.preventDefault();e.stopPropagation();openCanvasObjectContextMenu(o.id,e.clientX,e.clientY)};let del=document.createElement('button');del.className='object-delete';del.type='button';del.textContent='×';del.title='このオブジェクトを削除';del.disabled=!!o.locked;del.onclick=e=>{e.stopPropagation();if(matchMedia('(max-width:850px)').matches)confirmPhoneLayerDeletion(o.id);else removeObject(o.id)};let visibility=document.createElement('button');visibility.type='button';visibility.className='object-toggle object-visibility-toggle'+(o.visible===false?'':' active');visibility.innerHTML=o.visible===false?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.2A10.8 10.8 0 0112 5c6.5 0 10 7 10 7a13.7 13.7 0 01-3.2 3.9M6.2 6.2C3.5 8 2 12 2 12s3.5 7 10 7a10 10 0 004-.8"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';visibility.title=o.visible===false?'非表示中：クリックで表示する':'表示中：クリックで非表示にする';visibility.setAttribute('aria-label',visibility.title);visibility.setAttribute('aria-pressed',String(o.visible!==false));visibility.onclick=e=>{e.stopPropagation();recordHistory();o.visible=o.visible===false;renderVisibilityAndSave([o.id])};let editing=document.createElement('button');editing.type='button';editing.className='object-toggle object-lock-toggle'+(o.locked?'':' active');editing.innerHTML=o.locked?'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L8 18l-4 1 1-4Z"/></svg>';editing.title=o.locked?'編集不可：クリックで編集可にする':'編集可：クリックで編集不可にする';if(o.objectGroupId)editing.title='グループ全体：'+editing.title;editing.setAttribute('aria-label',editing.title);editing.setAttribute('aria-pressed',String(!o.locked));editing.onclick=e=>{e.stopPropagation();setObjectState([o.id],'locked',!o.locked)};let check=document.createElement('input');check.type='checkbox';check.className='object-select-check';check.checked=selectedIds.includes(o.id);check.disabled=phaseComparisonActive();check.setAttribute('aria-label',objectTitle(o)+'を選択');check.onclick=e=>e.stopPropagation();check.onchange=e=>{e.stopPropagation();if(phaseComparisonActive())return;if(check.checked){if(!selectedIds.includes(o.id))selectedIds=[...selectedIds,o.id];selected=o.id}else{selectedIds=selectedIds.filter(id=>!objectGroupIds(o.id).includes(id));if(selected===o.id)selected=selectedIds[selectedIds.length-1]||null}renderSelectionOnly()};row.append(index,check,visibility,editing,name,del);row.ondragstart=e=>{e.dataTransfer.setData('application/x-tactica-layer',o.id);e.dataTransfer.effectAllowed='move'};row.ondragover=e=>{if(!Array.from(e.dataTransfer.types).includes('application/x-tactica-layer')){row.classList.remove('drag-over','drop-before','drop-after');return}e.preventDefault();let after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;row.classList.add('drag-over');row.classList.toggle('drop-after',after);row.classList.toggle('drop-before',!after);e.dataTransfer.dropEffect='move'};row.ondragleave=()=>row.classList.remove('drag-over','drop-before','drop-after');row.ondrop=e=>{if(!Array.from(e.dataTransfer.types).includes('application/x-tactica-layer')){row.classList.remove('drag-over','drop-before','drop-after');return}e.preventDefault();row.classList.remove('drag-over','drop-before','drop-after');let from=e.dataTransfer.getData('application/x-tactica-layer'),to=o.id;if(!from||from===to)return;moveObjectLayerBlock(from,to,e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2)};rememberScroll();if(previous?.isConnected)previous.replaceWith(row);if(box.children[i]!==row)box.insertBefore(row,box.children[i]||null)});if(previousScrollTop!==null)box.scrollTop=previousScrollTop;revealPendingObjectListRow(box)}
+ let row=createListRowShell('object-row'+(selectedIds.includes(o.id)?' selected':''));row._objectRowSignature=signature;row._refreshObject=next=>{o=next};row.draggable=true;row.dataset.id=o.id;let name=document.createElement('button');name.className='object-name';name.title=objectTitle(o)+'\nクリックで選択、Shift＋クリックで範囲選択、Ctrl＋クリックで追加・解除\n左ボタンでドラッグして並べ替え、右クリックで操作メニューを開く';row.title=name.title;let index=document.createElement('span');index.className='object-index';index.textContent=String(i+1).padStart(2,'0');{let img=document.createElement('img');img.className='object-name-icon';img.src=layerObjectIcon(o);img.alt='';name.appendChild(img)}let nameLabel=document.createElement('span');nameLabel.textContent=objectTitle(o);name.appendChild(nameLabel);name.onclick=e=>selectObjectListItem(o.id,e);row.oncontextmenu=e=>{if(allowNativeContextMenu(e.target))return;e.preventDefault();e.stopPropagation();openCanvasObjectContextMenu(o.id,e.clientX,e.clientY)};let del=createRowActionButton({className:'object-delete',kind:'remove'});del.title='このオブジェクトを削除';del.disabled=!!o.locked;del.onclick=e=>{e.stopPropagation();if(matchMedia('(max-width:850px)').matches)confirmPhoneLayerDeletion(o.id);else removeObject(o.id)};let visibility=createObjectStateButton('visible',()=>o),editing=createObjectStateButton('locked',()=>o);let check=document.createElement('input');check.type='checkbox';check.className='object-select-check';check.checked=selectedIds.includes(o.id);check.disabled=phaseComparisonActive();check.setAttribute('aria-label',objectTitle(o)+'を選択');check.onclick=e=>e.stopPropagation();check.onchange=e=>{e.stopPropagation();if(phaseComparisonActive())return;if(check.checked){if(!selectedIds.includes(o.id))selectedIds=[...selectedIds,o.id];selected=o.id}else{selectedIds=selectedIds.filter(id=>!objectGroupIds(o.id).includes(id));if(selected===o.id)selected=selectedIds[selectedIds.length-1]||null}renderSelectionOnly()};row.append(index,check,visibility,editing,name,del);row.ondragstart=e=>{e.dataTransfer.setData('application/x-tactica-layer',o.id);e.dataTransfer.effectAllowed='move'};row.ondragover=e=>{if(!Array.from(e.dataTransfer.types).includes('application/x-tactica-layer')){clearListDropState(row);return}e.preventDefault();let after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;setListDropState(row,{over:true,after,before:!after});e.dataTransfer.dropEffect='move'};row.ondragleave=()=>clearListDropState(row);row.ondrop=e=>{if(!Array.from(e.dataTransfer.types).includes('application/x-tactica-layer')){clearListDropState(row);return}e.preventDefault();clearListDropState(row);let from=e.dataTransfer.getData('application/x-tactica-layer'),to=o.id;if(!from||from===to)return;moveObjectLayerBlock(from,to,e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2)};rememberScroll();if(previous?.isConnected)previous.replaceWith(row);if(box.children[i]!==row)box.insertBefore(row,box.children[i]||null)});if(previousScrollTop!==null)box.scrollTop=previousScrollTop;revealPendingObjectListRow(box)}
 
 function updateSelectionLabel(){
  const currentLabel=document.getElementById('selectionTitle'),caption='フェーズ：'+(data.pageNames[data.page]||'')+'（'+(data.title||'Untitled Strategy')+'）';if(currentLabel.textContent===caption&&currentLabel.querySelector('.selection-content-context'))return;
@@ -582,23 +582,53 @@ function colorPickerMarkup(kind,value,id=""){let valueMarkup=`<span>${value}</sp
 
 function closeColorPopovers(){document.querySelectorAll('.color-popover:not([hidden])').forEach(pop=>{pop.hidden=true;if(pop._colorPicker?.isConnected)pop._colorPicker.appendChild(pop);pop._colorPicker=null})}
 
+// Shared title activation. Callers own expanded/tab state and layout.
+function bindPanelHeadingActions({surface,title=surface,collapse=null,change=null,onToggle,onSwitch,canToggle=()=>true,canSwitch=()=>true,propertyClicks=false,keyboardScope=surface}){
+ let disposed=false;const removers=[],previousScope=keyboardScope.getAttribute('data-panel-heading-action');keyboardScope.setAttribute('data-panel-heading-action','');
+ const bind=(node,type,handler)=>{if(!node)return;if(propertyClicks&&type==='click'){const previous=node.onclick;node.onclick=handler;removers.push(()=>{if(node.onclick===handler)node.onclick=previous})}else{node.addEventListener(type,handler);removers.push(()=>node.removeEventListener(type,handler))}};
+ const toggle=event=>{if(!disposed&&canToggle())onToggle?.(event)},switchView=event=>{if(!disposed&&canSwitch())onSwitch?.(event)};
+ bind(surface,'click',event=>{const action=event?.target?.closest('button,a,input,textarea,select,[contenteditable="true"]');if(!action||action===surface)toggle(event)});
+ if(title!==surface&&title?.tagName==='BUTTON')bind(title,'click',toggle);
+ if(title&&title.tagName!=='BUTTON')bind(title,'keydown',event=>{if(event.isComposing||event.target!==title&&event.target.closest('button,input,textarea,select'))return;if(event.key==='Enter'||event.key===' '){event.preventDefault();toggle(event)}});
+ if(collapse&&collapse!==surface&&collapse!==title)bind(collapse,'click',toggle);
+ bind(change,'click',switchView);
+ return {toggle,switchView,dispose(){if(disposed)return;disposed=true;for(const remove of removers)remove();if(previousScope===null)keyboardScope.removeAttribute('data-panel-heading-action');else keyboardScope.setAttribute('data-panel-heading-action',previousScope)}};
+}
 // One disclosure projection for headers and bodies. Layout-specific sizing stays outside.
+function updateDisclosureControl(control,expanded,mark=null){const value=String(!!expanded);if(control.getAttribute('aria-expanded')!==value)control.setAttribute('aria-expanded',value);if(mark){const text=expanded?'−':'＋';if(mark.textContent!==text)mark.textContent=text}}
 const panelScrollPositions=new WeakMap();
 function setPanelExpanded(heading,body,expanded,{display='flex',manageDisplay=true,hiddenClass=true,scroll=body,frame=null,collapsedClass=null}={}){
  const open=!!expanded,wasOpen=heading.getAttribute('aria-expanded')==='true';
  if(wasOpen&&!open&&scroll)panelScrollPositions.set(body,{node:scroll,left:scroll.scrollLeft,top:scroll.scrollTop});
  if(frame&&collapsedClass)frame.classList.toggle(collapsedClass,!open);
- heading.setAttribute('aria-expanded',String(open));body.hidden=!open;
+ updateDisclosureControl(heading,open);body.hidden=!open;
  if(hiddenClass)body.classList.toggle('hidden',!open);
  if(manageDisplay)body.style.display=open?display:'none';
  if(!wasOpen&&open){const saved=panelScrollPositions.get(body);if(saved&&body.contains(saved.node)){saved.node.scrollLeft=saved.left;saved.node.scrollTop=saved.top}}
 }
+// List presentation is shared; selection, membership and persistence stay in adapters.
+function configureListRow(row,{group=false}={}){row.classList.add('list-row');row.classList.toggle('list-group-row',group);return row}
+function createListRowShell(className,{group=false}={}){const row=document.createElement('div');row.className=className;return configureListRow(row,{group})}
+function setListDropState(row,{over=false,before=false,after=false}={}){row.classList.toggle('drag-over',over);row.classList.toggle('drop-after',after);row.classList.toggle('drop-before',before)}
+function clearListDropState(row){if(row.classList.contains('drag-over')||row.classList.contains('drop-before')||row.classList.contains('drop-after'))row.classList.remove('drag-over','drop-before','drop-after')}
+function createListGroupDisclosure({expanded,label,className,textClass,arrowClass,hideText=false}){
+ const toggle=document.createElement('button');toggle.type='button';toggle.className=className+' list-group-disclosure';toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-label',label);
+ toggle.innerHTML='<span class="'+textClass+'"'+(hideText?' aria-hidden="true"':'')+'>'+(expanded?'▾':'▸')+'</span><svg class="'+arrowClass+'" viewBox="0 0 18 18" aria-hidden="true"><path d="'+(expanded?'M3 6h12l-6 7Z':'M6 3v12l7-6Z')+'"/></svg>';return toggle;
+}
 // Shared phase/field list row structure; domain actions are bound by the caller.
+function configureRowActionButton(button,{kind,text,icon,label,title,menuId,inlineEdit=false}){
+ if(button.dataset.rowActionKind!==kind){if(button.dataset.rowActionKind)button.classList.remove('row-action-'+button.dataset.rowActionKind);button.classList.add('row-action-control','row-action-'+kind);button.dataset.rowActionKind=kind}
+ if(inlineEdit)button.classList.add('row-edit-control');
+ if(icon==='dots')button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+ else if(text!==undefined)button.textContent=text;
+ if(title!==undefined)button.title=title;if(label!==undefined)button.setAttribute('aria-label',label);if(menuId){button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-controls',menuId)}return button;
+}
+function createRowActionButton({className='',kind,text=({menu:'…',remove:'×',confirm:'✓',cancel:'↶'})[kind],...options}){const button=document.createElement('button');button.type='button';button.className=className;return configureRowActionButton(button,{kind,text,...options})}
 function createPhaseListRow({name,number,active=false,selected=false}){
- const row=document.createElement('div');row.className='page-tab'+(active?' active':'')+(selected?' selected':'');row.setAttribute('role','button');row.tabIndex=0;
+ const row=createListRowShell('page-tab'+(active?' active':'')+(selected?' selected':''));row.setAttribute('role','button');row.tabIndex=0;
  const index=document.createElement('span');index.className='page-index';index.textContent=String(number).padStart(2,'0');
  const label=document.createElement('span');label.className='page-tab-name';label.textContent=name;
- const action=document.createElement('button');action.type='button';action.className='page-tab-x';action.textContent='×';row.append(index,label,action);return {row,index,label,action};
+ const action=createRowActionButton({className:'page-tab-x',kind:'remove'});row.append(index,label,action);return {row,index,label,action};
 }
 
 // List views receive commands from their domain adapters; they never mutate saved data.
@@ -612,20 +642,86 @@ function createPropertyTextField({id,label:caption,className='field',describedBy
  const field=document.createElement('div');field.className=className;const label=document.createElement('label');label.htmlFor=id;label.textContent=caption;const input=document.createElement('input');input.id=id;input.type='text';if(describedBy)input.setAttribute('aria-describedby',describedBy);if(value!==undefined)input.value=value;if(maxLength!==undefined)input.maxLength=maxLength;input.readOnly=readOnly;input.disabled=disabled;const dispose=bindPropertyTextCommit(input,{onCommit,restoreOnEscape});field.append(label,input);return {field,label,input,dispose};
 }
 // Render structure only. Limits, conversions, history and persistence belong to each adapter.
+function propertyNumberInputsMarkup({rangeId,numberId,value,min,max,step=1,rangeLabel,numberLabel=rangeLabel,outputId}){
+ const attr=(name,v)=>v===undefined?'':' '+name+'="'+esc(v)+'"',limits=attr('min',min)+attr('max',max)+attr('step',step)+attr('value',value);
+ return '<input'+attr('id',rangeId)+' type="range"'+limits+attr('aria-label',rangeLabel)+'>'+(outputId?'<output'+attr('id',outputId)+attr('for',rangeId+' '+numberId)+'></output>':'')+'<input'+attr('id',numberId)+' type="number"'+limits+attr('aria-label',numberLabel)+'>';
+}
 function propertyNumberFieldMarkup({label,rangeId,numberId,valueId,value,unit='',min,max,step=1,className='field',linkLabel=false,valueTag='span',rangeLabel=label,numberLabel=label}){
- const attr=(name,v)=>v===undefined?'':' '+name+'="'+esc(v)+'"',tag=valueTag==='output'?'output':'span',limits=attr('min',min)+attr('max',max)+attr('step',step)+attr('value',value);
- return '<div class="'+esc(className)+'"><label'+(linkLabel?attr('for',rangeId):'')+'>'+esc(label)+'：<'+tag+attr('id',valueId)+'>'+(value===undefined?'':esc(value))+'</'+tag+'>'+esc(unit)+'</label><div class="coordinate-control"><input'+attr('id',rangeId)+' type="range"'+limits+attr('aria-label',rangeLabel)+'><input'+attr('id',numberId)+' type="number"'+limits+attr('aria-label',numberLabel)+'></div></div>';
+ const attr=(name,v)=>v===undefined?'':' '+name+'="'+esc(v)+'"',tag=valueTag==='output'?'output':'span';
+ return '<div class="'+esc(className)+'"><label'+(linkLabel?attr('for',rangeId):'')+'>'+esc(label)+'：<'+tag+attr('id',valueId)+'>'+(value===undefined?'':esc(value))+'</'+tag+'>'+esc(unit)+'</label><div class="coordinate-control">'+propertyNumberInputsMarkup({rangeId,numberId,value,min,max,step,rangeLabel,numberLabel})+'</div></div>';
 }
 function createPropertyNumberField(options){
  const template=document.createElement('template');template.innerHTML=propertyNumberFieldMarkup(options);const field=template.content.firstElementChild;return {field,label:field.querySelector('label'),value:field.querySelector('label>:is(span,output)'),range:field.querySelector('[type=range]'),number:field.querySelector('[type=number]')};
+}
+function createNumberStepButtons({label,onStep,keepFocus=false,showTitle=true}){
+ const element=document.createElement('span'),buttons=[];element.className='phone-number-step-buttons';let disposed=false;
+ for(const [symbol,direction,description] of [['−',-1,'減らす'],['＋',1,'増やす']]){
+  const button=document.createElement('button');button.type='button';button.className='btn';button.textContent=symbol;button.setAttribute('aria-label',label+'を'+description);if(showTitle)button.title=label+'を'+description;
+  if(keepFocus)button.onpointerdown=event=>event.preventDefault();
+  button.onclick=()=>{if(!disposed&&!button.disabled)onStep(direction)};buttons.push(button);element.append(button);
+ }
+ const control={element,syncDisabled(disabled){for(const button of buttons)if(button.disabled!==!!disabled)button.disabled=!!disabled},dispose(){if(disposed)return;disposed=true;for(const button of buttons){button.onclick=null;button.onpointerdown=null}delete element._numberStepControl}};
+ element._numberStepControl=control;return control;
 }
 function bindPropertyEditSession(inputs,{onInput,onFinish,onCancel=onFinish,keyboard=false}){
  const bindings=[],bind=(input,type,listener)=>{input.addEventListener(type,listener);bindings.push(()=>input.removeEventListener(type,listener))};
  for(const input of inputs){bind(input,'input',event=>onInput(input,event));for(const type of ['change','blur'])bind(input,type,()=>onFinish());bind(input,'pointercancel',()=>onCancel());if(keyboard)bind(input,'keydown',event=>{if(event.isComposing)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onCancel()}else if(event.key==='Enter'){event.preventDefault();onFinish()}})}
  return ()=>bindings.forEach(dispose=>dispose());
 }
+// Presentation owns no domain commands, positioning or observers.
+// Keyboard traversal only inspects the menu receiving the key.
+function menuActionEntries(menu){
+ return [...menu.querySelectorAll('button,[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"]')].filter(node=>node.closest('[role="menu"]')===menu&&!node.disabled&&node.getAttribute('aria-disabled')!=='true'&&!node.hidden&&node.getClientRects().length>0);
+}
+function menuNavigationIndex(key,at,count){return key==='Home'?0:key==='End'?count-1:at<0?(key==='ArrowUp'?count-1:0):(at+(key==='ArrowDown'?1:count-1))%count}
+function navigateMenu(event,menu,{onClose,closeOnTab=true}={}){
+ if(event.isComposing||event.target.closest?.('[role="menu"]')!==menu||event.target.closest?.('input,select,textarea,[contenteditable="true"]'))return false;
+ if(['Escape','Tab'].includes(event.key)){
+  if(!onClose||event.key==='Tab'&&!closeOnTab)return false;
+  if(event.key==='Escape')event.preventDefault();onClose(event.key==='Escape');return true;
+ }
+ if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return false;
+ const items=menuActionEntries(menu);event.preventDefault();if(items.length)items[menuNavigationIndex(event.key,items.indexOf(document.activeElement),items.length)].focus({preventScroll:true});return true;
+}
+function bindMenuNavigation(menu,options={}){const listener=event=>navigateMenu(event,menu,options);menu.addEventListener('keydown',listener);return ()=>menu.removeEventListener('keydown',listener)}
+// Outside dismissal preserves target actions; dynamic roots require no layout reads or observers.
+function dismissMenuOutside(event,{menu,inside=[],isOpen=()=>!menu.hidden,onDismiss}){
+ if(!isOpen())return false;
+ const path=event.composedPath?.()||[event.target],roots=[menu,...inside.map(root=>typeof root==='function'?root():root)];
+ if(roots.some(root=>root&&path.some(target=>target instanceof Node&&root.contains(target))))return false;
+ onDismiss(event);return true;
+}
+function setMenuOpen(menu,open,{trigger=menu._openerResolver?.()||menu._opener||menu._menuTrigger,restoreFocus=false}={}){
+ if(menu.hidden===open)menu.hidden=!open;
+ const origin=typeof trigger==='function'?trigger():trigger;if(open&&origin)menu._menuTrigger=origin;
+ if(origin?.matches('[aria-haspopup="menu"],[aria-expanded]')&&origin.getAttribute('aria-expanded')!==String(open))origin.setAttribute('aria-expanded',String(open));
+ if(!open){menu._openedByHover=false;menu._cancelSubmenuHover?.()}
+ if(restoreFocus&&origin?.isConnected&&!origin.disabled&&origin.getClientRects().length)origin.focus({preventScroll:true});
+}
+function bindMenuEnvironmentDismiss({menu,onDismiss,scrollInside=[],closeOnScroll=true,isOpen=()=>!menu.hidden}){
+ const close=()=>{if(isOpen())onDismiss()},scroll=event=>{if(closeOnScroll===false||typeof closeOnScroll==='function'&&!closeOnScroll(event))return;dismissMenuOutside(event,{menu,inside:scrollInside,isOpen,onDismiss})};
+ window.addEventListener('resize',close);window.addEventListener('blur',close);window.addEventListener('scroll',scroll,true);
+ document.addEventListener('board-view-mode-changed',close);document.addEventListener('menu-context-changing',close);
+ return ()=>{window.removeEventListener('resize',close);window.removeEventListener('blur',close);window.removeEventListener('scroll',scroll,true);document.removeEventListener('board-view-mode-changed',close);document.removeEventListener('menu-context-changing',close)};
+}
+function bindMenuOutsideDismiss(options){
+ const {eventRoot=document}=options,listener=event=>dismissMenuOutside(event,options),disposeEnvironment=bindMenuEnvironmentDismiss(options);
+ eventRoot.addEventListener('pointerdown',listener,true);
+ return ()=>{eventRoot.removeEventListener('pointerdown',listener,true);disposeEnvironment()};
+}
+function createMenuSeparator(className='context-separator'){
+ const separator=document.createElement('div');separator.className=className;separator.setAttribute('role','separator');separator.classList.add('menu-separator');return separator;
+}
+function prepareMenuPresentation(menu){
+ if(!menu.classList.contains('menu-surface'))menu.classList.add('menu-surface');
+ for(const child of menu.children){
+  if(child.matches('button')){if(!child.classList.contains('menu-action'))child.classList.add('menu-action')}
+  else if(child.matches('[role="separator"],.context-separator,.phone-menu-close-separator,.phone-display-menu-separator')){if(!child.classList.contains('menu-separator'))child.classList.add('menu-separator')}
+ }
+}
+function setMenuChecked(item,checked){const value=String(Boolean(checked));if(item.getAttribute('aria-checked')!==value)item.setAttribute('aria-checked',value)}
 function createMenuAction({label,disabled=false,destructive=false,shortcut=null,onInvoke}){
- const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('role','menuitem');button.disabled=disabled;if(destructive)button.classList.add('context-delete');if(shortcut)button.dataset.shortcut=shortcut;if(onInvoke)button.onclick=event=>{if(!button.disabled)onInvoke(event)};return button;
+ const button=document.createElement('button');button.type='button';button.className='menu-action';button.textContent=label;button.setAttribute('role','menuitem');button.disabled=disabled;if(destructive)button.classList.add('context-delete');if(shortcut)button.dataset.shortcut=shortcut;if(onInvoke)button.onclick=event=>{if(!button.disabled)onInvoke(event)};return button;
 }
 function bindConfirmationActions({dialog,cancel,confirm,takeValue=()=>undefined,onConfirm,onCancel}){
  const cancelAction=()=>{const value=takeValue();dialog.close();onCancel?.(value)},confirmAction=()=>{const value=takeValue();dialog.close();onConfirm?.(value)};cancel.onclick=cancelAction;confirm.onclick=confirmAction;
@@ -648,12 +744,12 @@ function createListItemView({model,select,activate=select,action,context,ignoreS
  return view;
 }
 function createListGroupView({name:label,active=false,collapsed=false,onToggle,onSelect,onUngroup,ungroupTitle,ungroupLabel}){
- const row=document.createElement('div');row.className='phase-group-heading'+(active?' active':'');
+ const row=createListRowShell('phase-group-heading'+(active?' active':''),{group:true});
  const leading=document.createElement('span');leading.className='phase-group-leading';
  const grip=document.createElement('button');grip.type='button';grip.className='phase-group-range phase-group-drag';grip.title='ドラッグでグループ全体を並べ替え';
- const toggle=document.createElement('button');toggle.type='button';toggle.className='phase-group-toggle';toggle.setAttribute('aria-expanded',String(!collapsed));toggle.setAttribute('aria-label',label+(collapsed?'を開く':'を閉じる'));toggle.innerHTML='<span class="phase-group-disclosure-text" aria-hidden="true">'+(collapsed?'▸':'▾')+'</span><svg class="phase-group-disclosure-arrow" viewBox="0 0 18 18" aria-hidden="true"><path d="'+(collapsed?'M6 3v12l7-6Z':'M3 6h12l-6 7Z')+'"/></svg>';toggle.onclick=onToggle;leading.append(grip,toggle);
+ const toggle=createListGroupDisclosure({expanded:!collapsed,label:label+(collapsed?'を開く':'を閉じる'),className:'phase-group-toggle',textClass:'phase-group-disclosure-text',arrowClass:'phase-group-disclosure-arrow',hideText:true});toggle.onclick=onToggle;leading.append(grip,toggle);
  const name=document.createElement('button');name.type='button';name.className='phase-group-name';name.title=label;name.onclick=onSelect;const title=document.createElement('span');title.className='phase-group-title';title.textContent=label;name.append(title);
- const remove=document.createElement('button');remove.type='button';remove.className='phase-group-ungroup';remove.textContent='×';remove.title=ungroupTitle;remove.setAttribute('aria-label',ungroupLabel);remove.onclick=onUngroup;row.append(leading,name,remove);
+ const remove=createRowActionButton({className:'phase-group-ungroup',kind:'remove',title:ungroupTitle,label:ungroupLabel});remove.onclick=onUngroup;row.append(leading,name,remove);
  return {row,leading,grip,toggle,name,title,remove};
 }
 
@@ -668,7 +764,7 @@ function beginListNameEdit({row,list,value,label,inputClass,addition=false,cance
  function finish(commit){if(done)return;done=true;cleanup();const name=input.value.replace(/[\r\n]+/g,' ').trim();input.remove();onFinish(commit,name)}
  const observer=new MutationObserver(()=>{if(!input.isConnected)cleanup()});observer.observe(list,{childList:true,subtree:true});
  input.onkeydown=e=>{e.stopPropagation();if(e.isComposing||e.keyCode===229)return;if(e.key==='Enter'){e.preventDefault();finish(true)}else if(e.key==='Escape'){e.preventDefault();finish(false)}};input.onblur=()=>finish(true);input.oninput=()=>{resize();reveal()};for(const type of ['pointerdown','click'])input.addEventListener(type,e=>e.stopPropagation());
- if(addition&&cancelButton){const confirm=document.createElement('button');confirm.type='button';confirm.className='addition-confirm';confirm.dataset.confirmAddition='true';confirm.textContent='✓';confirm.title=additionLabel+'追加を確定';confirm.setAttribute('aria-label',confirm.title);cancelButton.classList.remove('phone-row-actions');cancelButton.disabled=false;cancelButton.textContent='↶';cancelButton.title=additionLabel+'追加を取り消す';cancelButton.setAttribute('aria-label',cancelButton.title);if(group){cancelButton.dataset.cancelGroupAddition='true';cancelButton.style.setProperty('display','inline-flex','important')}for(const [button,commit]of [[confirm,true],[cancelButton,false]]){button.onpointerdown=e=>{e.preventDefault();e.stopPropagation()};button.onclick=e=>{e.preventDefault();e.stopPropagation();finish(commit)}}row.insertBefore(confirm,cancelButton)}
+ if(addition&&cancelButton){const confirm=createRowActionButton({className:'addition-confirm',kind:'confirm',inlineEdit:true});confirm.dataset.confirmAddition='true';confirm.title=additionLabel+'追加を確定';confirm.setAttribute('aria-label',confirm.title);cancelButton.classList.remove('phone-row-actions');cancelButton.disabled=false;configureRowActionButton(cancelButton,{kind:'cancel',text:'↶'});cancelButton.title=additionLabel+'追加を取り消す';cancelButton.setAttribute('aria-label',cancelButton.title);if(group){cancelButton.dataset.cancelGroupAddition='true';cancelButton.style.setProperty('display','inline-flex','important')}for(const [button,commit]of [[confirm,true],[cancelButton,false]]){button.onpointerdown=e=>{e.preventDefault();e.stopPropagation()};button.onclick=e=>{e.preventDefault();e.stopPropagation();finish(commit)}}row.insertBefore(confirm,cancelButton)}
  viewport?.addEventListener('resize',schedule);viewport?.addEventListener('scroll',schedule);window.addEventListener('resize',schedule);input.focus({preventScroll:true});input.select();resize();reveal();schedule();return {input,finish};
 }
 
@@ -692,7 +788,24 @@ function revealMovedLayers(ids){
 function setObjectState(ids,key,value){if(boardReadOnly||phaseComparisonActive())return;let items=current().filter(item=>ids.includes(item.id));if(!items.length||items.every(item=>item[key]===value))return;recordHistory();for(let item of items)item[key]=value;if(key==='visible')renderVisibilityAndSave(items.map(item=>item.id));else renderAndSave()}
 
 function normalizeObjectGroups(board){for(const page of board.pages){const compact=objectLayerBlocks(page.slice().reverse()).flat().reverse();if(compact.some((o,i)=>o!==page[i]))page.splice(0,page.length,...compact);}}
-function syncGroupStateButton(button,states,label){const mixed=states.some(Boolean)&&!states.every(Boolean);button.classList.toggle('mixed-state',mixed);button.classList.toggle('active',states.every(Boolean));button.setAttribute('aria-pressed',mixed?'mixed':String(states.every(Boolean)));if(mixed)button.title=label+'が混在：'+button.title;button.setAttribute('aria-label',button.title)}
+function summarizeToggleState(values,isOn=Boolean){let count=0;for(const value of values)if(isOn(value))count++;return {on:count===values.length,mixed:count>0&&count<values.length}}
+function syncGroupStateButton(button,states,label){const state=summarizeToggleState(states);button.classList.toggle('mixed-state',state.mixed);button.classList.toggle('active',state.on);button.setAttribute('aria-pressed',state.mixed?'mixed':String(state.on));if(state.mixed)button.title=label+'が混在：'+button.title;button.setAttribute('aria-label',button.title)}
+
+const objectStateIconPaths=Object.freeze({
+ visibleOn:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+ visibleOff:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0M3 3l18 18"/>',
+ rowVisibleOff:'<path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.2A10.8 10.8 0 0112 5c6.5 0 10 7 10 7a13.7 13.7 0 01-3.2 3.9M6.2 6.2C3.5 8 2 12 2 12s3.5 7 10 7a10 10 0 004-.8"/>',
+ editableOn:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L8 18l-4 1 1-4Z"/>',
+ editableOff:'<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/>'
+});
+function objectStateIconMarkup(kind,on,{row=false,className=''}={}){const key=kind==='visible'?(on?'visibleOn':row?'rowVisibleOff':'visibleOff'):(on?'editableOn':'editableOff');return '<svg'+(className?' class="'+className+'"':'')+' viewBox="0 0 24 24" aria-hidden="true">'+objectStateIconPaths[key]+'</svg>'}
+function objectStatePropertyMarkup(id,kind,on=false){return '<label class="property-icon-toggle object-state-control"><input id="'+id+'" type="checkbox" '+(on?'checked ':'')+'aria-label="'+(kind==='visible'?'表示':'編集可')+'">'+objectStateIconMarkup(kind,true,{className:'toggle-on'})+objectStateIconMarkup(kind,false,{className:'toggle-off'})+'</label>'}
+function createObjectStateButton(kind,getObject){
+ const object=getObject(),on=kind==='visible'?object.visible!==false:!object.locked,button=document.createElement('button');button.type='button';button.className='object-toggle object-state-control '+(kind==='visible'?'object-visibility-toggle':'object-lock-toggle')+(on?' active':'');button.innerHTML=objectStateIconMarkup(kind,on,{row:true});
+ button.title=kind==='visible'?(on?'表示中：クリックで非表示にする':'非表示中：クリックで表示する'):(on?'編集可：クリックで編集不可にする':'編集不可：クリックで編集可にする');if(kind==='locked'&&object.objectGroupId)button.title='グループ全体：'+button.title;button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(on));
+ button.onclick=event=>{event.stopPropagation();const item=getObject();setObjectState([item.id],kind,kind==='visible'?item.visible===false:!item.locked)};return button;
+}
+function bindObjectStateInput(input,kind,items){const state=summarizeToggleState(items,item=>kind==='visible'?item.visible!==false:!item.locked);input.checked=state.on;input.indeterminate=state.mixed;updateStateToggleTooltip(input,kind);input.onchange=event=>setObjectState(items.map(item=>item.id),kind,kind==='visible'?event.target.checked:!event.target.checked)}
 function renderMultiSwapButton(el,items){
  if(items.length!==2)return;const ids=items.map(o=>o.id),button=document.createElement('button');button.type='button';button.id='swapSelectedPositions';button.className='property-swap-button';button.title='位置入れ替え';button.setAttribute('aria-label','位置入れ替え');button.disabled=boardReadOnly||phaseComparisonActive()||items.some(o=>o.locked);
  button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg>';
@@ -701,7 +814,7 @@ function renderMultiSwapButton(el,items){
 function renderMultiStateToggles(el,items){
  if(el.querySelector('#bulkEditableInput'))return;
  let row=el.querySelector('.property-kind-row');if(!row){row=document.createElement('div');row.className='property-kind-row';const summary=el.firstElementChild;el.prepend(row);if(summary)row.append(summary)}
- row.insertAdjacentHTML('beforeend','<div class="field property-toggles"><label class="property-icon-toggle"><input id="bulkVisibleInput" type="checkbox"  aria-label="表示"><svg class="toggle-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="toggle-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0M3 3l18 18"/></svg></label><label class="property-icon-toggle"><input id="bulkEditableInput" type="checkbox"  aria-label="編集可"><svg class="toggle-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L8 18l-4 1 1-4Z"/></svg><svg class="toggle-off" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></label></div>');bindBulkStateToggles(el,items);
+ row.insertAdjacentHTML('beforeend','<div class="field property-toggles">'+objectStatePropertyMarkup('bulkVisibleInput','visible')+objectStatePropertyMarkup('bulkEditableInput','locked')+'</div>');bindBulkStateToggles(el,items);
 }
 function objectGroupSpacingFactor(geometry,width){
  let low=0,high=20;for(let i=0;i<50;i++){const middle=(low+high)/2;if(groupWidthAtSpacing(geometry,middle)<width)low=middle;else high=middle}return (low+high)/2;
@@ -822,7 +935,7 @@ function updateStateToggleTooltip(input,kind){
  input.title=text;input.closest('.property-icon-toggle').title=text;input.setAttribute('aria-label',text);
 }
 
-function bindBulkStateToggles(el,items){for(let [id,key,isOn] of [['bulkVisibleInput','visible',item=>item.visible!==false],['bulkEditableInput','locked',item=>!item.locked]]){let input=el.querySelector('#'+id),count=items.filter(isOn).length;input.checked=count===items.length;input.indeterminate=count>0&&count<items.length;updateStateToggleTooltip(input,key);input.onchange=()=>setObjectState(items.map(item=>item.id),key,key==='locked'?!input.checked:input.checked)}}
+function bindBulkStateToggles(el,items){for(const [id,key] of [['bulkVisibleInput','visible'],['bulkEditableInput','locked']])bindObjectStateInput(el.querySelector('#'+id),key,items)}
 
 function renderCategoryRotation(el,items){const editable=items.filter(o=>!o.locked),category=objectCategory(items[0]);el.innerHTML='<div class="field"><label>選択中</label><div>'+items.length+' 個の'+esc(category)+'</div></div>'+propertyNumberFieldMarkup({label:'傾き',rangeId:'categoryRotation',numberId:'categoryRotationSpin',valueId:'categoryRotationValue',value:Math.round(items[0].rotation||0),unit:'°',min:-180,max:180})+'';const range=el.querySelector('#categoryRotation'),spin=el.querySelector('#categoryRotationSpin');for(const input of [range,spin]){input.disabled=!editable.length;input.addEventListener('focus',()=>{recordHistory()});input.addEventListener('input',()=>{const v=Math.max(-180,Math.min(180,Math.round(Number(input.value)||0)));range.value=spin.value=v;el.querySelector('#categoryRotationValue').textContent=v;for(const o of editable){o.rotation=v;const node=layer.querySelector('[data-id="'+o.id+'"]');if(node){node.style.setProperty('--rot',v+'deg');node.style.transform='translate(-50%,-50%) rotate('+v+'deg)'}}save()})}}
 
@@ -975,8 +1088,8 @@ function addLockOnBrightnessSetting(inspector,object){
  bindObjectNumberProperty(object,{range,number,output:value,key:'brightness',min:50,max:250});
 }
 
-function singleObjectKindMarkup(o){return `<div class="property-kind-row"><div class="field"><label>カテゴリ</label><div style="font-size:12px">${objectCategory(o)}</div></div><div class="field property-toggles"><label class="property-icon-toggle"><input id="visibleInput" type="checkbox" ${o.visible===false?"":"checked"} aria-label="表示"><svg class="toggle-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="toggle-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0M3 3l18 18"/></svg></label><label class="property-icon-toggle"><input id="editableInput" type="checkbox" ${o.locked?"":"checked"} aria-label="編集可"><svg class="toggle-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L8 18l-4 1 1-4Z"/></svg><svg class="toggle-off" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></label></div></div>`}
-function bindSingleObjectStateToggles(o){updateStateToggleTooltip($("#visibleInput"),"visible");updateStateToggleTooltip($("#editableInput"),"locked");$("#visibleInput").onchange=e=>{recordHistory();o.visible=e.target.checked;renderVisibilityAndSave([o.id])};$("#editableInput").onchange=e=>{setObjectState([o.id],'locked',!e.target.checked)};}
+function singleObjectKindMarkup(o){return '<div class="property-kind-row"><div class="field"><label>カテゴリ</label><div style="font-size:12px">'+objectCategory(o)+'</div></div><div class="field property-toggles">'+objectStatePropertyMarkup('visibleInput','visible',o.visible!==false)+objectStatePropertyMarkup('editableInput','locked',!o.locked)+'</div></div>'}
+function bindSingleObjectStateToggles(o){bindObjectStateInput($('#visibleInput'),'visible',[o]);bindObjectStateInput($('#editableInput'),'locked',[o])}
 
 function renderSvgPresetProperties(el,o){
  const ratio=o.height/o.width;
@@ -1437,14 +1550,15 @@ function addPhoneMenuClose(menu,close){
  // Keep each popup's own cleanup, including private selection/gesture state.
  menu._keyboardClose=close;menu._keyboardOrder=++menuKeyboardOrder;
  if(!menu.contains(document.activeElement))menu._keyboardOrigin=document.activeElement;
+ prepareMenuPresentation(menu);
  if(!matchMedia('(max-width:850px)').matches)return;
  let button=menu.querySelector('[data-phone-menu-close]');
  if(!button){
-  const separator=document.createElement('div');separator.className='phone-menu-close-separator';separator.setAttribute('role','separator');
-  button=document.createElement('button');button.type='button';button.className='phone-menu-close';button.dataset.phoneMenuClose='true';button.setAttribute('role','menuitem');button.textContent='閉じる';menu.append(separator,button);
+  const separator=createMenuSeparator('phone-menu-close-separator');
+  button=document.createElement('button');button.type='button';button.className='phone-menu-close menu-action';button.dataset.phoneMenuClose='true';button.setAttribute('role','menuitem');button.textContent='閉じる';button.onclick=event=>{event.preventDefault();event.stopPropagation();menu._keyboardClose?.()};menu.append(separator,button);
  }
- button.onclick=event=>{event.preventDefault();event.stopPropagation();close()};
 }
+
 
 
 // Keep the phone movement grip inside the visible canvas when its usual position is clipped.
@@ -1476,6 +1590,7 @@ function addPhoneMenuClose(menu,close){
    handle.style.setProperty('--move-connector-x',(length?connection.x/length*start:0)+'px');handle.style.setProperty('--move-connector-y',(length?connection.y/length*start:0)+'px');handle.style.setProperty('--move-connector-length',Math.max(0,length-start)+'px');handle.style.setProperty('--move-connector-angle',Math.atan2(-connection.x,connection.y)+'rad');
   }}finally{observe()}
  }
- observe();window.addEventListener('resize',schedule);window.addEventListener('scroll',schedule,true);visualViewport?.addEventListener('resize',schedule);visualViewport?.addEventListener('scroll',schedule);
+ function onScroll(event){const target=event.target;if(target===document||target===window||target instanceof Element&&target.contains(root))schedule()}
+ observe();window.addEventListener('resize',schedule);window.addEventListener('scroll',onScroll,true);visualViewport?.addEventListener('resize',schedule);visualViewport?.addEventListener('scroll',schedule);
  for(const node of [stage,document.getElementById('boardZoomSpace')])if(node)new MutationObserver(schedule).observe(node,{attributes:true,attributeFilter:['style','class']});
 })();
