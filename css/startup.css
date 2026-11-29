@@ -1,7 +1,7 @@
 /* Small first paint, independent of the editor's styles and scripts. */
 :root{--titlebar-bg:#202020;--titlebar-fg:#f2f2f2;--titlebar-muted:#c4c4c4}
 .integrity-notice{position:fixed;bottom:6px;left:8px;z-index:20000;padding:3px 7px;border-radius:3px;background:#fff;color:#526078;font:11px 'Yu Gothic UI',sans-serif;pointer-events:none}
-#startupError{box-sizing:border-box;max-width:640px;margin:12vh auto;padding:24px;background:#fff;color:#33445f;font:14px/1.7 'Yu Gothic UI',sans-serif;overflow-wrap:anywhere}
+#startupError{box-sizing:border-box;position:fixed;inset:0;z-index:30000;width:100%;margin:0;padding:clamp(20px,4vh,40px) max(20px,calc((100% - 592px)/2));overflow:auto;background:#fff;color:#33445f;font:14px/1.7 'Yu Gothic UI',sans-serif;overflow-wrap:anywhere}
 #startupError h1{font-size:20px}
 #startupError button{padding:10px 20px;background:#293c66;color:#fff;border:0;border-radius:4px;cursor:pointer}
 html:has(body.session-blocked),body.session-blocked{background:#e7e7e7}

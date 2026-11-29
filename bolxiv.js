@@ -1,9 +1,9 @@
 // Aggregate independent content and user-preset persistence without merging their data.
 window.BolxivSaveStatus=(()=>{
- const states=new Map([['content','保存済み'],['presets','保存済み'],['drive','保存済み']]);
+ const states=new Map([['content','保存済み'],['presets','保存済み'],['sequence','保存済み'],['drive','保存済み']]);
  function set(source,text){
   states.set(source,text);const values=[...states.values()],combined=values.includes('未保存')?'未保存':values.includes('再ログインが必要')?'再ログインが必要':values.includes('同期を確認')?'同期を確認':values.includes('未保存の変更あり')?'未保存の変更あり':values.includes('保存中…')?'保存中…':values.includes('読み込み中…')?'読み込み中…':'保存済み',node=document.getElementById('saved');
-  if(node){if(node.textContent!==combined)node.textContent=combined;node.title='端末内：'+(states.get('content')==='保存済み'&&states.get('presets')==='保存済み'?'保存済み':'保存処理中または未保存')+'／Drive：'+states.get('drive')}
+  if(node){if(node.textContent!==combined)node.textContent=combined;node.title='端末内：'+(['content','presets','sequence'].every(source=>states.get(source)==='保存済み')?'保存済み':'保存処理中または未保存')+'／Drive：'+states.get('drive')}
   document.dispatchEvent(new CustomEvent('bolxiv-save-status',{detail:{source,text:combined}}));return combined;
  }
  return {set,get:source=>states.get(source)};
@@ -93,8 +93,8 @@ async function initializeBoardStorage(){
   if(clearing||!window.BolxivSession.owned)return false;
   if(value===lastSaved&&!pending&&!worker){if(!navigationOnly||warned)status('保存済み');return true}
   if(!navigationOnly)editingSavePending=true;pending={value,imageAssets,revision:++revision};if(editingSavePending)status('保存中…');startWorker();return true;
- },async flush(){while(worker||pending){startWorker();if(worker)await worker;else break}},async clear(){clearing=true;pending=null;revision++;if(worker)await worker;try{if(storageError)throw storageError;await transaction('readwrite',(store,images)=>{store.delete(key);images.clear()});lastSaved=null;savedImageIds.clear()}catch(error){clearing=false;throw error}},get saving(){return !!(pending||worker)}};
- window.addEventListener('beforeunload',event=>{if(typeof flushScheduledBoardSave==='function')flushScheduledBoardSave();if(window.boardStorage.saving||(typeof boardSavePending!=='undefined'&&boardSavePending)||['content','presets'].some(source=>window.BolxivSaveStatus.get(source)==='未保存')){event.preventDefault();event.returnValue=''}});
+ },async flush(){while(worker||pending){startWorker();if(worker)await worker;else break}},async clear(){clearing=true;pending=null;revision++;if(worker)await worker;await window.Bolxiv?.motion?.prepareClear?.();try{if(storageError)throw storageError;await transaction('readwrite',(store,images)=>{store.delete(key);const sequences=store.openCursor(IDBKeyRange.bound('bolxiv-sequence:','bolxiv-sequence:\uffff'));sequences.onsuccess=()=>{const entry=sequences.result;if(entry){entry.delete();entry.continue()}};images.clear()});lastSaved=null;savedImageIds.clear();window.Bolxiv?.motion?.finishClear?.(true)}catch(error){clearing=false;window.Bolxiv?.motion?.finishClear?.(false);throw error}},get saving(){return !!(pending||worker)}};
+ window.addEventListener('beforeunload',event=>{if(typeof flushScheduledBoardSave==='function')flushScheduledBoardSave();if(window.boardStorage.saving||(typeof boardSavePending!=='undefined'&&boardSavePending)||window.Bolxiv?.motion?.saving||['content','presets','sequence'].some(source=>window.BolxivSaveStatus.get(source)==='未保存')){event.preventDefault();event.returnValue=''}});
  try{
   db=await new Promise((resolve,reject)=>{const request=indexedDB.open('tactica-board-storage',2);request.onupgradeneeded=()=>{for(const name of ['boards','images'])if(!request.result.objectStoreNames.contains(name))request.result.createObjectStore(name)};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(new Error('別のタブを閉じてから開き直してください'))});
   db.onversionchange=()=>{db.close();storageError=new Error('保存先が更新されました。ページを開き直してください')};

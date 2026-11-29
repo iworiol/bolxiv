@@ -2247,9 +2247,9 @@ body:not(.board-read-only) .page-list-box>.page-tab-actions {
 :is(#objectControls,.guide-selection-controls) .handle{ -webkit-tap-highlight-color:transparent }
 :is(#objectControls,.guide-selection-controls) .handle:focus:not(:focus-visible){outline:none}
 :is(#objectControls,.guide-selection-controls) .handle:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
-:is(#objectControls,.guide-selection-controls) .handle:not(.rotate):not(.move-handle):is(:active,.phone-control-pressed){background:var(--blue)!important}
-:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.move-handle):is(:active,.phone-control-pressed){background:transparent!important;box-shadow:none!important}
-:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.move-handle):is(:active,.phone-control-pressed) svg path:last-child{stroke:var(--blue)!important}
+:is(#objectControls,.guide-selection-controls) .handle:not(.rotate):not(.move-handle):not(.center-follow-handle):is(:active,.phone-control-pressed){background:var(--blue)!important}
+:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.move-handle,.center-follow-handle):is(:active,.phone-control-pressed){background:transparent!important;box-shadow:none!important}
+:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.move-handle,.center-follow-handle):is(:active,.phone-control-pressed) svg path:last-child{stroke:var(--blue)!important}
 
 @media(max-width:850px){.app>.layout.phone-materials-open>.left #enemyPanel:not([hidden]):not(.hidden){display:grid!important}}
 
