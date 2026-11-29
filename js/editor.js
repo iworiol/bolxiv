@@ -1,7 +1,7 @@
 // PC popup navigation runs before mode-specific editing handlers.
 (()=>{
  const visible=node=>node&&!node.hidden&&node.getClientRects().length>0;
- const entries=menu=>[...menu.querySelectorAll('button,[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"]')].filter(node=>node.closest('[role="menu"]')===menu&&!node.disabled&&node.getAttribute('aria-disabled')!=='true'&&visible(node));
+ const entries=menuActionEntries;
  const trigger=menu=>[...document.querySelectorAll('[aria-controls]')].find(node=>node.getAttribute('aria-controls')===menu.id&&visible(node));
  const focus=node=>{if(visible(node))node.focus({preventScroll:true})};
  function close(menu){const opener=trigger(menu)||menu._openerResolver?.()||menu._opener||menu._keyboardOrigin;menu._keyboardClose();focus(opener)}
@@ -22,7 +22,7 @@
   }
   if(!buttons.length)return;
   if(key==='Enter'){buttons[at<0?0:at].click();return}
-  const next=key==='Home'?0:key==='End'?buttons.length-1:at<0?(key==='ArrowUp'?buttons.length-1:0):(at+(key==='ArrowDown'?1:buttons.length-1))%buttons.length;
+  const next=menuNavigationIndex(key,at,buttons.length);
   focus(buttons[next]);
  },true);
 })();
@@ -31,19 +31,19 @@
 // ===== js/runtime/interaction-guards.js =====
 // Initialization stage: interaction-guards. Load order is owned by bolxiv.js.
 (()=>{
- const menu=document.createElement('div');menu.id='canvasContextMenu';menu.className='object-context-menu canvas-context-menu';menu.hidden=true;menu.setAttribute('role','menu');menu.setAttribute('aria-label','キャンバスの操作');document.body.append(menu);
+ const menu=document.createElement('div');menu.id='canvasContextMenu';menu.className='object-context-menu canvas-context-menu';setMenuOpen(menu,false);menu.setAttribute('role','menu');menu.setAttribute('aria-label','キャンバスの操作');document.body.append(menu);
  document.addEventListener('selectstart',event=>{if(event.target instanceof Element&&event.target.closest('.object-context-menu'))event.preventDefault()},true);
  let gesture=null,consumeClick=false,openedBoard=null,openedPhase=null;const touches=new Set();
  const blank=target=>target instanceof Element&&!!target.closest('.object-layout-rect')&&target.matches('.object-layout-rect,#boardZoomSpace,#stage,#objects,#objectClip,.axis,.centerpoint,.phase-comparison-grid,.phase-comparison-cell,.stage')&&!target.closest('.obj,.controlbox');
  function cancel(){if(gesture)clearTimeout(gesture.timer);gesture=null}
- function close(){menu.hidden=true;openedBoard=null;openedPhase=null}
+ function close(){setMenuOpen(menu,false);openedBoard=null;openedPhase=null}
  menu.addEventListener('dismiss-canvas-menu',()=>{cancel();close()});
  function open(x,y){
   closeObjectContextMenu();closeColorPopovers();closeJsonExportMenu();closeJsonImportMenu();closeHelpMenu();
-  for(const id of ['phaseItemMenu','phaseContentCopyMenu']){const other=document.getElementById(id);if(other)other.hidden=true}document.getElementById('copyPageToContent')?.setAttribute('aria-expanded','false');
+  for(const id of ['phaseItemMenu','phaseContentCopyMenu']){const other=document.getElementById(id);if(other)setMenuOpen(other,false)}document.getElementById('copyPageToContent')?.setAttribute('aria-expanded','false');
   openedBoard=data;openedPhase=current();menu.replaceChildren();const editing=!boardReadOnly&&!phaseComparisonActive();
   for(const [action,label] of [['paste','貼り付け'],['select-all','全選択'],['center','表示を中央に戻す'],['fit','全体が収まる倍率にする']]){
-   if(action==='center'){const separator=document.createElement('div');separator.className='context-separator';separator.setAttribute('role','separator');menu.append(separator)}
+   if(action==='center'){const separator=createMenuSeparator('context-separator');menu.append(separator)}
    const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.action=action;if(action==='paste')button.dataset.shortcut='Ctrl+V';if(action==='select-all')button.dataset.shortcut='Ctrl+A';button.setAttribute('role','menuitem');
    button.disabled=action==='paste'? !editing||!clipboardObjects.length:action==='select-all'? !editing||!current().length:false;
    button.onclick=()=>{if(button.disabled)return;const valid=openedBoard===data&&openedPhase===current();close();if(!valid)return;
@@ -53,12 +53,12 @@
     else fitBoardDisplayZoom();
    };menu.append(button);
   }
-  menu.style.maxHeight=Math.max(80,innerHeight-16)+'px';addPhoneMenuClose(menu,close);menu.hidden=false;
+  menu.style.maxHeight=Math.max(80,innerHeight-16)+'px';addPhoneMenuClose(menu,close);setMenuOpen(menu,true);
   menu.style.left=Math.max(8,Math.min(x,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(y,innerHeight-menu.offsetHeight-8))+'px';
  }
  window.addEventListener('contextmenu',event=>{if(!blank(event.target))return;event.preventDefault();event.stopImmediatePropagation();cancel();if(event.pointerType==='touch'&&!document.getElementById('objectContextMenu').hidden)return;open(event.clientX,event.clientY)},true);
  window.addEventListener('pointerdown',event=>{
-  consumeClick=false;if(!menu.hidden){if(menu.contains(event.target)){event.stopImmediatePropagation();return}close()}
+  consumeClick=false;if(!menu.hidden){if(menu.contains(event.target)){event.stopImmediatePropagation();return}dismissMenuOutside(event,{menu,onDismiss:()=>close()})}
   if(event.pointerType!=='touch')return;touches.add(event.pointerId);cancel();
   if(touches.size!==1||!blank(event.target)||tapPlacementArmed)return;
   const next={id:event.pointerId,x:event.clientX,y:event.clientY,board:data,phase:current()};gesture=next;
@@ -73,8 +73,8 @@
  window.addEventListener('click',event=>{if(!consumeClick)return;consumeClick=false;event.preventDefault();event.stopImmediatePropagation()},true);
  menu.addEventListener('keydown',event=>{if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;event.preventDefault();const items=[...menu.querySelectorAll('button:not(:disabled)')];if(!items.length)return;const at=items.indexOf(document.activeElement),next=event.key==='Home'?0:event.key==='End'?items.length-1:(at+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;items[next].focus()});
  window.addEventListener('keydown',event=>{if(menu.hidden||event.key!=='Escape')return;event.preventDefault();event.stopImmediatePropagation();consumeClick=false;close()},true);
- window.addEventListener('scroll',event=>{if(!menu.contains(event.target)){cancel();close()}},true);
- for(const name of ['resize','blur'])window.addEventListener(name,()=>{cancel();close();touches.clear()});
+ bindMenuEnvironmentDismiss({menu,onDismiss:()=>close()});window.addEventListener('scroll',cancel,true);
+ for(const name of ['resize','blur'])window.addEventListener(name,()=>{cancel();touches.clear()});
  let lastMode='';new MutationObserver(()=>{const mode=String(boardReadOnly)+':'+phaseComparisonActive();if(lastMode&&mode!==lastMode){cancel();close()}lastMode=mode}).observe(document.body,{attributes:true,attributeFilter:['class']});
 })();
 
@@ -200,7 +200,7 @@ changeLog.className='operation-guide';
 
 changeLog.setAttribute('aria-labelledby','changeLogTitle');
 
-changeLog.innerHTML='<div class="operation-guide-heading"><h2 id="changeLogTitle">更新履歴</h2><button type="button" class="btn" autofocus>閉じる</button></div><div class="operation-guide-body"><p><span class="change-log-version">2026/11/26　Ver.1.4.0</span><span class="change-log-description">Google Drive連携機能追加</span></p><p><span class="change-log-version">2026/11/24　Ver.1.3.0</span><span class="change-log-description">カスタマイズ機能追加、不具合修正、処理負荷改善</span></p><p><span class="change-log-version">2026/11/14　Ver.1.2.1</span><span class="change-log-description">画面の見方追加、UI調整、不具合修正、処理負荷改善</span></p><p><span class="change-log-version">2026/11/12　Ver.1.2.0</span><span class="change-log-description">配置済みSVGプリセットの再登録機能追加、グループ内の全選択機能追加、オブジェクトグループの位置設定追加、フェーズのDeleteキー削除対応、UI調整、不具合修正</span></p><p><span class="change-log-version">2026/11/10　Ver.1.1.0</span><span class="change-log-description">オブジェクトグループのメニュー拡充、AoEロックオン系に明るさ設定追加、フィールド設定に2×2の区画ごとの画像設定機能を追加、グリッド線選択肢追加、フェーズの2×2合成機能追加、SVG画像としてプリセット登録する機能追加、AoE追加、未使用フィールド一括削除機能追加、UI調整、不具合修正</span></p><p><span class="change-log-version">2026/11/07　Ver.1.0.0</span><span class="change-log-description">正式版公開</span></p><p><span class="change-log-version">2026/11/06　Ver.0.9.5</span><span class="change-log-description">UI調整、処理負荷改善</span></p><p><span class="change-log-version">2026/11/05　Ver.0.9.4</span><span class="change-log-description">ダウンロード準備、UI調整、不具合修正、要望・不具合報告メニュー追加</span></p><p><span class="change-log-version">2026/11/05　Ver.0.9.3</span><span class="change-log-description">オフライン利用方法の準備、ダウンロードページの準備、UI調整、不具合修正</span></p><p><span class="change-log-version">2026/11/03　Ver.0.9.2</span><span class="change-log-description">UI調整、処理改善、他修正</span></p><p><span class="change-log-version">2026/11/03　Ver.0.9.1</span><span class="change-log-description">UI調整、不具合修正</span></p><p><span class="change-log-version">2026/11/02　Ver.0.9.0</span><span class="change-log-description">画像読み込み機能追加、フィールド機能追加(ガイド統合)、メニュー強化</span></p><p><span class="change-log-version">2026/10/31　Ver.0.8.2</span><span class="change-log-description">不具合修正</span></p><p><span class="change-log-version">2026/10/31　Ver.0.8.1</span><span class="change-log-description">UI等もろもろ調整</span></p><p><span class="change-log-version">2026/10/30　Ver.0.8.0</span><span class="change-log-description">キャンバスのガイド機能正式実装、印刷機能をスマホ版も拡充、フィールド設定コピー機能追加、UI調整</span></p><p><span class="change-log-version">2026/10/28　Ver.0.7.1</span><span class="change-log-description">印刷機能拡充(PC版のみ)、キャンバスのガイド機能仮実装、UI調整</span></p><p><span class="change-log-version">2026/10/26　Ver.0.7.0</span><span class="change-log-description">プリセット機能正式追加、UI調整</span></p><p><span class="change-log-version">2026/10/25　Ver.0.6.2</span><span class="change-log-description">オブジェクト追加、画像・印刷機能にノート表示追加</span></p><p><span class="change-log-version">2026/10/25　Ver.0.6.1</span><span class="change-log-description">UI調整</span></p><p><span class="change-log-version">2026/10/25　Ver.0.6.0</span><span class="change-log-description">オブジェクトのグループ化対応、印刷機能追加(PNG生成と統合)、プリセット機能仮実装</span></p><p><span class="change-log-version">2026/10/23　Ver.0.5.2</span><span class="change-log-description">UI調整</span></p><p><span class="change-log-version">2026/10/22　Ver.0.5.1</span><span class="change-log-description">UI調整</span></p><p><span class="change-log-version">2026/10/19　Ver.0.5.0</span><span class="change-log-description">コンテンツを履歴操作に追加、PNG生成モード追加、レイアウト少し見直し、その他修正</span></p><p><span class="change-log-version">2026/10/18　Ver.0.4.1</span><span class="change-log-description">ツールの内部構成変更、その他修正</span></p><p><span class="change-log-version">2026/10/18　Ver.0.4.0</span><span class="change-log-description">チュートリアル追加、フェーズグループ化機能追加、メモリ使用量削減、JSONファイルサイズ削減</span></p><p><span class="change-log-version">2026/10/17　Ver.0.3.0</span><span class="change-log-description">コンテンツ間フェーズコピー機能追加、右クリック・長押し操作メニュー各種追加、文字サイズ変更、処理負荷改善</span></p><p><span class="change-log-version">2026/10/15　Ver.0.2.0</span><span class="change-log-description">フェーズノート追加、構成見直し、その他修正&amp;見直し</span></p><p><span class="change-log-version">2026/10/14　Ver.0.1.1</span><span class="change-log-description">見た目見直し</span></p><p><span class="change-log-version">2026/10/12　Ver.0.1.0</span><span class="change-log-description">初版</span></p></div>';
+changeLog.innerHTML='<div class="operation-guide-heading"><h2 id="changeLogTitle">更新履歴</h2><button type="button" class="btn" autofocus>閉じる</button></div><div class="operation-guide-body"><p><span class="change-log-version">2026/11/29　Ver.1.4.1</span><span class="change-log-description">内部処理の見直し、不具合修正、UI調整</span></p><p><span class="change-log-version">2026/11/26　Ver.1.4.0</span><span class="change-log-description">Google Drive連携機能追加</span></p><p><span class="change-log-version">2026/11/24　Ver.1.3.0</span><span class="change-log-description">カスタマイズ機能追加、不具合修正、処理負荷改善</span></p><p><span class="change-log-version">2026/11/14　Ver.1.2.1</span><span class="change-log-description">画面の見方追加、UI調整、不具合修正、処理負荷改善</span></p><p><span class="change-log-version">2026/11/12　Ver.1.2.0</span><span class="change-log-description">配置済みSVGプリセットの再登録機能追加、グループ内の全選択機能追加、オブジェクトグループの位置設定追加、フェーズのDeleteキー削除対応、UI調整、不具合修正</span></p><p><span class="change-log-version">2026/11/10　Ver.1.1.0</span><span class="change-log-description">オブジェクトグループのメニュー拡充、AoEロックオン系に明るさ設定追加、フィールド設定に2×2の区画ごとの画像設定機能を追加、グリッド線選択肢追加、フェーズの2×2合成機能追加、SVG画像としてプリセット登録する機能追加、AoE追加、未使用フィールド一括削除機能追加、UI調整、不具合修正</span></p><p><span class="change-log-version">2026/11/07　Ver.1.0.0</span><span class="change-log-description">正式版公開</span></p><p><span class="change-log-version">2026/11/06　Ver.0.9.5</span><span class="change-log-description">UI調整、処理負荷改善</span></p><p><span class="change-log-version">2026/11/05　Ver.0.9.4</span><span class="change-log-description">ダウンロード準備、UI調整、不具合修正、要望・不具合報告メニュー追加</span></p><p><span class="change-log-version">2026/11/05　Ver.0.9.3</span><span class="change-log-description">オフライン利用方法の準備、ダウンロードページの準備、UI調整、不具合修正</span></p><p><span class="change-log-version">2026/11/03　Ver.0.9.2</span><span class="change-log-description">UI調整、処理改善、他修正</span></p><p><span class="change-log-version">2026/11/03　Ver.0.9.1</span><span class="change-log-description">UI調整、不具合修正</span></p><p><span class="change-log-version">2026/11/02　Ver.0.9.0</span><span class="change-log-description">画像読み込み機能追加、フィールド機能追加(ガイド統合)、メニュー強化</span></p><p><span class="change-log-version">2026/10/31　Ver.0.8.2</span><span class="change-log-description">不具合修正</span></p><p><span class="change-log-version">2026/10/31　Ver.0.8.1</span><span class="change-log-description">UI等もろもろ調整</span></p><p><span class="change-log-version">2026/10/30　Ver.0.8.0</span><span class="change-log-description">キャンバスのガイド機能正式実装、印刷機能をスマホ版も拡充、フィールド設定コピー機能追加、UI調整</span></p><p><span class="change-log-version">2026/10/28　Ver.0.7.1</span><span class="change-log-description">印刷機能拡充(PC版のみ)、キャンバスのガイド機能仮実装、UI調整</span></p><p><span class="change-log-version">2026/10/26　Ver.0.7.0</span><span class="change-log-description">プリセット機能正式追加、UI調整</span></p><p><span class="change-log-version">2026/10/25　Ver.0.6.2</span><span class="change-log-description">オブジェクト追加、画像・印刷機能にノート表示追加</span></p><p><span class="change-log-version">2026/10/25　Ver.0.6.1</span><span class="change-log-description">UI調整</span></p><p><span class="change-log-version">2026/10/25　Ver.0.6.0</span><span class="change-log-description">オブジェクトのグループ化対応、印刷機能追加(PNG生成と統合)、プリセット機能仮実装</span></p><p><span class="change-log-version">2026/10/23　Ver.0.5.2</span><span class="change-log-description">UI調整</span></p><p><span class="change-log-version">2026/10/22　Ver.0.5.1</span><span class="change-log-description">UI調整</span></p><p><span class="change-log-version">2026/10/19　Ver.0.5.0</span><span class="change-log-description">コンテンツを履歴操作に追加、PNG生成モード追加、レイアウト少し見直し、その他修正</span></p><p><span class="change-log-version">2026/10/18　Ver.0.4.1</span><span class="change-log-description">ツールの内部構成変更、その他修正</span></p><p><span class="change-log-version">2026/10/18　Ver.0.4.0</span><span class="change-log-description">チュートリアル追加、フェーズグループ化機能追加、メモリ使用量削減、JSONファイルサイズ削減</span></p><p><span class="change-log-version">2026/10/17　Ver.0.3.0</span><span class="change-log-description">コンテンツ間フェーズコピー機能追加、右クリック・長押し操作メニュー各種追加、文字サイズ変更、処理負荷改善</span></p><p><span class="change-log-version">2026/10/15　Ver.0.2.0</span><span class="change-log-description">フェーズノート追加、構成見直し、その他修正&amp;見直し</span></p><p><span class="change-log-version">2026/10/14　Ver.0.1.1</span><span class="change-log-description">見た目見直し</span></p><p><span class="change-log-version">2026/10/12　Ver.0.1.0</span><span class="change-log-description">初版</span></p></div>';
 
 document.body.append(changeLog);
 
@@ -609,17 +609,17 @@ helpMenu.className='png-export-menu';
 
 helpMenu.setAttribute('role','menu');
 
-helpMenu.hidden=true;
+setMenuOpen(helpMenu,false);
 
 helpMenu.innerHTML='<button type="button" role="menuitem" data-help-action="screen">画面の見方</button><button type="button" role="menuitem" data-help-action="guide">操作ガイド</button><button type="button" role="menuitem" data-help-action="shortcuts">ショートカット一覧</button><div class="context-separator" role="separator"></div><button type="button" role="menuitem" data-help-action="usage">利用方法</button><button type="button" role="menuitem" data-help-action="download">更新履歴・ダウンロード</button><div class="context-separator" role="separator"></div><button type="button" role="menuitem" data-help-action="feedback">要望・不具合報告</button><button type="button" role="menuitem" data-help-action="about">ツールについて</button>';
 
 document.body.appendChild(helpMenu);
 
-document.getElementById('operationGuideBtn').onclick=()=>{if(!helpMenu.hidden){closeHelpMenu();return}closeJsonImportMenu();closeJsonExportMenu();const button=document.getElementById('operationGuideBtn'),rect=button.getBoundingClientRect();addPhoneMenuClose(helpMenu,()=>closeHelpMenu(true));helpMenu.hidden=false;helpMenu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-helpMenu.offsetWidth-8))+'px';helpMenu.style.top=Math.max(8,Math.min(rect.bottom+4,window.innerHeight-helpMenu.offsetHeight-8))+'px';button.setAttribute('aria-expanded','true');helpMenu.querySelector('button').focus()};
+document.getElementById('operationGuideBtn').onclick=()=>{if(!helpMenu.hidden){closeHelpMenu();return}closeJsonImportMenu();closeJsonExportMenu();const button=document.getElementById('operationGuideBtn'),rect=button.getBoundingClientRect();addPhoneMenuClose(helpMenu,()=>closeHelpMenu(true));setMenuOpen(helpMenu,true);helpMenu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-helpMenu.offsetWidth-8))+'px';helpMenu.style.top=Math.max(8,Math.min(rect.bottom+4,window.innerHeight-helpMenu.offsetHeight-8))+'px';button.setAttribute('aria-expanded','true');helpMenu.querySelector('button').focus()};
 
-document.addEventListener('click',e=>{if(!helpMenu.contains(e.target)&&!e.target.closest('#operationGuideBtn'))closeHelpMenu()});
+bindMenuOutsideDismiss({menu:helpMenu,inside:[()=>document.getElementById('operationGuideBtn')],onDismiss:()=>closeHelpMenu()});
 
-window.addEventListener('resize',()=>closeHelpMenu());
+
 
 helpMenu.addEventListener('keydown',e=>{const items=Array.from(helpMenu.querySelectorAll('button')),index=items.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();closeHelpMenu(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();items[(index+(e.key==='ArrowDown'?1:items.length-1))%items.length].focus()}else if(e.key==='Tab')closeHelpMenu()});
 
@@ -640,7 +640,7 @@ document.addEventListener('keydown',e=>{const dialog=screenOverview.open?screenO
 // Initialization stage: canvas-pan. Load order is owned by bolxiv.js.
 (function initBoardPan(){
  const space=document.getElementById('boardZoomSpace'),viewport=space.parentElement;let gesture=null,spaceHeld=false,suppressClick=false;
- const inputTarget=target=>target instanceof Element&&!!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),.panel-view-header');
+ const inputTarget=target=>target instanceof Element&&!!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),.panel-view-header,[data-panel-heading-action],.list-row');
  function finish(){const previous=gesture;gesture=null;viewport.classList.remove('comparison-panning');if(previous&&previous.moved){suppressClick=true;setTimeout(()=>suppressClick=false,0)}if(previous&&viewport.hasPointerCapture(previous.id))viewport.releasePointerCapture(previous.id)}
  function update(){const enabled=(spaceHeld||!!data.activePhaseGroup)&&(viewport.scrollWidth>viewport.clientWidth+1||viewport.scrollHeight>viewport.clientHeight+1);viewport.classList.toggle('comparison-pan-enabled',enabled);if(!enabled&&!gesture?.touch)finish();return enabled}
  document.addEventListener('keydown',e=>{if(e.code!=='Space'||inputTarget(e.target)||inputTarget(document.activeElement)||drag&&!gesture)return;e.preventDefault();e.stopImmediatePropagation();spaceHeld=true;update()},true);
@@ -783,7 +783,7 @@ $('#contextDuplicate').onclick=()=>{const ids=JSON.parse($('#objectContextMenu')
 $('#contextDelete').onclick=()=>{let menu=$('#objectContextMenu'),ids=JSON.parse(menu.dataset.ids||'[]');closeObjectContextMenu();let deletable=ids.filter(id=>!current().find(o=>o.id===id)?.locked);if(!deletable.length)return;recordHistory();data.pages[data.page]=current().filter(o=>!deletable.includes(o.id));selectedIds=selectedIds.filter(id=>!deletable.includes(id));selected=selectedIds[selectedIds.length-1]||null;renderAndSave()};
 
 document.querySelectorAll('#objectContextMenu [data-layer-action],#layerContextMenu [data-layer-action]').forEach(button=>button.onclick=()=>{const menu=button.closest('.object-context-menu'),ids=JSON.parse(menu.dataset.ids||'[]');closeObjectContextMenu();changeObjectLayerPriority(ids,button.dataset.layerAction)});
-document.addEventListener('pointerdown',e=>{if(!e.target.closest('#objectContextMenu,#layerContextMenu'))closeObjectContextMenu()},true);
+bindMenuOutsideDismiss({menu:document.getElementById('objectContextMenu'),inside:[()=>document.getElementById('layerContextMenu')],closeOnScroll:event=>event.target===document.getElementById('objectList'),onDismiss:()=>closeObjectContextMenu()});
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeObjectContextMenu()});
 
@@ -807,7 +807,7 @@ document.querySelector(".left").addEventListener("mouseleave",()=>{let pane=docu
 document.querySelectorAll('.left .accordion-toggle').forEach(button=>button.onclick=()=>{let open=button.getAttribute('aria-expanded')!=='true';if(open&&(!viewSettings.objectCategoriesMultiple||matchMedia('(max-width:850px)').matches)){document.querySelectorAll('.left .accordion-toggle').forEach(other=>{if(other===button)return;other.setAttribute('aria-expanded','false');document.getElementById(other.getAttribute('aria-controls')).hidden=true})}button.setAttribute('aria-expanded',String(open));document.getElementById(button.getAttribute('aria-controls')).hidden=!open});
 
 for(const [id,bodyId,display,scrollId] of [['toggleBattlePages','pageListPanel','flex','pages'],['toggleLayoutProperties','layoutPropertiesPanel','block','layoutPropertiesPanel'],['toggleLayers','layerListPanel','flex','objectList'],['toggleInspector','propertyPanel','flex','inspector']]){
- $('#'+id).onclick=()=>{const heading=$('#'+id),open=heading.getAttribute('aria-expanded')!=='true';setPanelExpanded(heading,$('#'+bodyId),open,{display,scroll:$('#'+scrollId)});if(id==='toggleBattlePages'){const controls=heading.closest('.page-controls');controls.style.flex=open?'1 1 0':'0 0 36px';controls.style.minHeight=open?'0':'36px';controls.style.height=open?'auto':'36px'}};
+ bindPanelHeadingActions({surface:$('#'+id),propertyClicks:true,onToggle:()=>{const heading=$('#'+id),open=heading.getAttribute('aria-expanded')!=='true';setPanelExpanded(heading,$('#'+bodyId),open,{display,scroll:$('#'+scrollId)});if(id==='toggleBattlePages'){const controls=heading.closest('.page-controls');controls.style.flex=open?'1 1 0':'0 0 36px';controls.style.minHeight=open?'0':'36px';controls.style.height=open?'auto':'36px'}}});
 }
 
 document.querySelectorAll('#tools,#aoeTools,#enemyTools').forEach(container=>{container.onclick=e=>{let b=e.target.closest('[data-tool]');if(!b)return;selectPlacementTool(b.dataset.tool)};container.addEventListener('dragstart',e=>{let b=e.target.closest('[data-tool]');if(!b)return;selectPlacementTool(b.dataset.tool);e.dataTransfer.setData('application/x-tactica',JSON.stringify({type:b.dataset.tool}));e.dataTransfer.effectAllowed='copy'})});
@@ -927,7 +927,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Control')setMoveCopyMode(tru
 
 document.addEventListener('keyup',e=>{if(e.key==='Control')setMoveCopyMode(false)});
 
-document.addEventListener('pointerup',e=>{if(drag?.pointerId!==undefined&&drag.pointerId!==e.pointerId)return;
+document.addEventListener('pointerup',e=>{if(!drag||drag.pointerId!==undefined&&drag.pointerId!==e.pointerId)return;
  if(drag?.mode==='pending-ctrl-object'){
   const pending=drag;
   drag=null;
@@ -1060,7 +1060,7 @@ jsonExportMenu.className='png-export-menu';
 
 jsonExportMenu.setAttribute('role','menu');
 
-jsonExportMenu.hidden=true;
+setMenuOpen(jsonExportMenu,false);
 
 jsonExportMenu.innerHTML='<div class="json-menu-note" role="note">再編集・バックアップ用のJSONファイル</div><button type="button" role="menuitem" data-json-scope="selected">選択中コンテンツを保存</button><div class="json-backup-status" data-backup-status="selected" role="note"></div><button type="button" role="menuitem" data-json-scope="all">すべてのコンテンツを保存</button><div class="json-backup-status" data-backup-status="all" role="note"></div><div class="context-separator" role="separator"></div><button type="button" role="menuitem" data-json-scope="presets">すべてのユーザープリセットを保存</button>';
 
@@ -1070,15 +1070,15 @@ $('#exportBtn').onclick=async()=>{
  if(!jsonExportMenu.hidden){closeJsonExportMenu();return}
  closeJsonImportMenu();closeHelpMenu();
  await updateJsonBackupStatus();
- const rect=$('#exportBtn').getBoundingClientRect();addPhoneMenuClose(jsonExportMenu,()=>closeJsonExportMenu(true));jsonExportMenu.hidden=false;
+ const rect=$('#exportBtn').getBoundingClientRect();addPhoneMenuClose(jsonExportMenu,()=>closeJsonExportMenu(true));setMenuOpen(jsonExportMenu,true);
  jsonExportMenu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-jsonExportMenu.offsetWidth-8))+'px';
  jsonExportMenu.style.top=Math.max(8,Math.min(rect.bottom+4,window.innerHeight-jsonExportMenu.offsetHeight-8))+'px';
  $('#exportBtn').setAttribute('aria-expanded','true');jsonExportMenu.querySelector('button').focus();
 };
 
-document.addEventListener('click',e=>{if(!jsonExportMenu.contains(e.target)&&!e.target.closest('#exportBtn'))closeJsonExportMenu()});
+bindMenuOutsideDismiss({menu:jsonExportMenu,inside:[()=>document.getElementById('exportBtn')],onDismiss:()=>closeJsonExportMenu()});
 
-window.addEventListener('resize',()=>closeJsonExportMenu());
+
 
 jsonExportMenu.addEventListener('keydown',e=>{const items=Array.from(jsonExportMenu.querySelectorAll('button:not(:disabled)')),index=items.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();closeJsonExportMenu(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();items[(index+(e.key==='ArrowDown'?1:items.length-1))%items.length].focus()}else if(e.key==='Tab')closeJsonExportMenu()});
 
@@ -1094,7 +1094,7 @@ jsonImportMenu.className='png-export-menu';
 
 jsonImportMenu.setAttribute('role','menu');
 
-jsonImportMenu.hidden=true;
+setMenuOpen(jsonImportMenu,false);
 
 jsonImportMenu.innerHTML='<div class="json-menu-note" role="note">再編集・バックアップ用のJSONファイル</div><button type="button" role="menuitem" data-import-mode="append" title="現在のコンテンツを残して末尾に追加する">コンテンツを追加</button><button type="button" role="menuitem" data-import-mode="replace" title="現在の全コンテンツを読み込みデータに置き換える">コンテンツをすべて置き換え</button><div class="context-separator" role="separator"></div><button type="button" role="menuitem" data-preset-import-mode="append">ユーザープリセットを追加</button><button type="button" role="menuitem" data-preset-import-mode="replace">ユーザープリセットをすべて置き換え</button>';
 
@@ -1103,15 +1103,15 @@ document.body.appendChild(jsonImportMenu);
 $('#importBtn').onclick=()=>{
  if(!jsonImportMenu.hidden){closeJsonImportMenu();return}
  closeJsonExportMenu();closeHelpMenu();
- const rect=$('#importBtn').getBoundingClientRect();addPhoneMenuClose(jsonImportMenu,()=>closeJsonImportMenu(true));jsonImportMenu.hidden=false;
+ const rect=$('#importBtn').getBoundingClientRect();addPhoneMenuClose(jsonImportMenu,()=>closeJsonImportMenu(true));setMenuOpen(jsonImportMenu,true);
  jsonImportMenu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-jsonImportMenu.offsetWidth-8))+'px';
  jsonImportMenu.style.top=Math.max(8,Math.min(rect.bottom+4,window.innerHeight-jsonImportMenu.offsetHeight-8))+'px';
  $('#importBtn').setAttribute('aria-expanded','true');jsonImportMenu.querySelector('button').focus();
 };
 
-document.addEventListener('click',e=>{if(!jsonImportMenu.contains(e.target)&&!e.target.closest('#importBtn'))closeJsonImportMenu()});
+bindMenuOutsideDismiss({menu:jsonImportMenu,inside:[()=>document.getElementById('importBtn')],onDismiss:()=>closeJsonImportMenu()});
 
-window.addEventListener('resize',()=>closeJsonImportMenu());
+
 
 jsonImportMenu.addEventListener('keydown',e=>{const items=Array.from(jsonImportMenu.querySelectorAll('button:not(:disabled)')),index=items.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();closeJsonImportMenu(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();items[(index+(e.key==='ArrowDown'?1:items.length-1))%items.length].focus()}else if(e.key==='Tab')closeJsonImportMenu()});
 

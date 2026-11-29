@@ -57,7 +57,6 @@
 .board-zoom-menu button { display:flex; align-items:center; width:100%; min-height:36px; padding:6px 10px; border:0; border-radius:4px; background:#fff; color:#111; font-size:14px; text-align:left; cursor:pointer; }
 .board-zoom-menu button::before { content:''; width:22px; flex:none; }
 .board-zoom-menu button[aria-checked="true"]::before { content:'✓'; }
-:is(#boardZoomMenu,#guideZoomMenu,#boardGridMenu) button:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible) { background:var(--blue)!important; color:#fff!important; -webkit-text-fill-color:#fff!important; outline:none; filter:none; }
 
 /* ===== css/mode-status-layout.css ===== */
 @media(min-width:851px){
@@ -697,7 +696,7 @@
  .app .layout.desktop-phase-tools .phase-memo-entry+.phase-memo-entry{margin-top:8px;padding-top:8px;border-top:1px solid var(--property-separator-color,#e5e9ef)}
  .app .layout.desktop-phase-tools .phase-memo-entry-title{font-size:14px;font-weight:700;color:var(--property-label-fg,#33445f);margin-bottom:3px}
  .app .layout.desktop-phase-tools.desktop-reading-tools #objectLayerPanel .desktop-phase-sidebar :is(#toggleLayers,#toggleInspector,#toggleLayoutProperties,summary){
-  pointer-events:none!important;opacity:1!important;cursor:default!important;background:var(--panel-reading-heading-bg,#eef2f7)!important;color:var(--panel-reading-heading-fg,#33445f)!important;-webkit-text-fill-color:var(--panel-reading-heading-fg,#33445f)!important;
+  pointer-events:none!important;opacity:1!important;cursor:default!important;background-color:var(--panel-reading-heading-bg,#eef2f7)!important;color:var(--panel-reading-heading-fg,#33445f)!important;-webkit-text-fill-color:var(--panel-reading-heading-fg,#33445f)!important;
  }
  .app .layout.desktop-phase-tools.desktop-reading-tools .desktop-phase-sidebar :is(#toggleLayers,#toggleInspector,#toggleLayoutProperties,summary)::after{display:none!important}
  .app .layout.desktop-phase-tools .desktop-phase-sidebar>.layer-list-group>#layerListPanel,
@@ -733,7 +732,7 @@
  .app .layout.desktop-phase-tools .desktop-phase-sidebar .layout-background-colors{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
  .app .layout.desktop-phase-tools .desktop-phase-sidebar>.phase-memo>summary{height:36px;min-height:36px}
  .app .layout.desktop-phase-tools #phasePropertyResize{display:none!important}
- .app .layout.desktop-phase-tools #objectLayerPanel .desktop-phase-sidebar :is(#toggleLayers,#toggleInspector,#toggleLayoutProperties):is(:hover,:focus-visible),
+ .app .layout.desktop-phase-tools #objectLayerPanel .desktop-phase-sidebar :is(#toggleLayers,#toggleInspector,#toggleLayoutProperties):not(:where(body.workspace-background-active .panel-surface-overlay)):is(:hover,:focus-visible),
  .app .layout.desktop-phase-tools #objectLayerPanel .desktop-phase-sidebar>.phase-memo>summary:is(:hover,:focus-visible){background:var(--blue)!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
  .app .layout.desktop-phase-tools #objectLayerPanel .desktop-phase-sidebar :is(#toggleLayers,#toggleInspector,#toggleLayoutProperties):is(:hover,:focus-visible) *,
  .app .layout.desktop-phase-tools #objectLayerPanel .desktop-phase-sidebar>.phase-memo>summary:is(:hover,:focus-visible) *{color:#fff!important;-webkit-text-fill-color:#fff!important}
@@ -761,6 +760,9 @@
  }
 }
 
+/* Heading controls own geometry; each heading owns spacing and state colors. */
+.heading-control-button{display:grid;place-items:center;box-sizing:border-box;flex:var(--heading-control-flex,none);width:var(--heading-control-size,26px);height:var(--heading-control-size,26px)}
+.heading-switch-control svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:var(--heading-switch-stroke,2);stroke-linecap:round;stroke-linejoin:round}
 .desktop-phase-shared-heading[hidden]{display:none!important}
 @media(min-width:851px){
  .app .layout.desktop-phase-tools :is(#objectLayerPanel,.desktop-content-phase-panel) .desktop-phase-shared-heading{display:flex;align-items:center;gap:4px;box-sizing:border-box;flex:0 0 38px;min-height:38px;padding:3px 6px 3px 10px;border:1px solid #d0d4da;border-radius:7px;background:#eef2f7;color:#33445f}
@@ -768,9 +770,9 @@
  .app .layout.desktop-phase-tools :is(#objectLayerPanel,.desktop-content-phase-panel) .desktop-phase-shared-heading>.desktop-phase-panel-title{flex:1;min-width:0;align-self:stretch;text-align:left;font-size:14px;font-weight:400;line-height:1.4;white-space:nowrap;border-radius:0;outline-offset:2px}
  .desktop-phase-panel-title strong{font-weight:700;color:inherit!important;-webkit-text-fill-color:inherit!important}
  .app .layout.desktop-phase-tools :is(#objectLayerPanel,.desktop-content-phase-panel) .desktop-phase-shared-heading>.desktop-phase-switch,
- .app .layout.desktop-phase-tools :is(#objectLayerPanel,.desktop-content-phase-panel) .desktop-phase-shared-heading>.desktop-phase-collapse{display:grid;place-items:center;box-sizing:border-box;flex:none;width:26px;height:26px;border-radius:5px;font-size:14px}
+ .app .layout.desktop-phase-tools :is(#objectLayerPanel,.desktop-content-phase-panel) .desktop-phase-shared-heading>.desktop-phase-collapse{border-radius:5px;font-size:14px}
  .app .layout.desktop-phase-tools :is(#objectLayerPanel,.desktop-content-phase-panel) .desktop-phase-shared-heading>.desktop-phase-switch{border:1px solid #d0d4da!important;background:#eef2f7!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important}
- .desktop-phase-switch svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
  .desktop-phase-shared-heading>button:disabled{opacity:1}
  .app .layout.desktop-phase-tools :is(#objectLayerPanel,.desktop-content-phase-panel) .desktop-phase-shared-heading:has(>.desktop-phase-panel-title:not(:disabled)):is(:hover,:has(>.desktop-phase-panel-title:focus-visible,>.desktop-phase-collapse:focus-visible)):not(:has(>:is(.desktop-phase-switch,.phase-guide-toggle):is(:hover,:focus-visible))){background:var(--blue);color:#fff;-webkit-text-fill-color:#fff}
  .app .layout.desktop-phase-tools :is(#objectLayerPanel,.desktop-content-phase-panel) .desktop-phase-shared-heading>.desktop-phase-switch:is(:hover,:focus-visible):not(:disabled){background:var(--blue)!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
@@ -803,8 +805,9 @@
  .app .layout[data-phone-pane="canvas"] #objectLayerPanel#objectLayerPanel#objectLayerPanel#objectLayerPanel.phone-object-tabbed :is(#toggleLayers,#toggleInspector){display:none!important}
  .phone-object-tabbed>.property-group>.panel-view-header,.phone-phase-list-tabbed>.phone-list-property-group>.panel-view-header{display:flex;align-items:center;flex:0 0 auto;gap:6px;min-height:var(--panel-heading-height);padding:3px 6px 3px 11px;background:#eef2f7;color:#33445f}
  .phone-object-tabs-title{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
- .phone-object-tabs button{display:grid;place-items:center;flex:none;width:26px;height:26px;min-height:26px;border:1px solid #d0d4da;border-radius:6px;background:#eef2f7;color:#33445f;padding:3px;font-size:14px}
- .phone-object-tabs button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+ .phone-object-tabs button:not(.heading-control-button){display:grid;place-items:center;flex:none;width:26px;height:26px}
+ .phone-object-tabs button{min-height:26px;border:1px solid #d0d4da;border-radius:6px;background:#eef2f7;color:#33445f;padding:3px;font-size:14px}
+ .phone-object-tabs button:not(.heading-switch-control) svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
  .app .layout .phone-object-tabs .phone-object-collapse{border:0!important;background:#eef2f7!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important;box-shadow:none!important}
  .app .layout .phone-object-tabs button{background:#eef2f7!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important}
  .app .layout .phone-object-tabs button:active{background:var(--blue)!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
@@ -857,9 +860,9 @@
  .app>.layout.phone-content-open .battle #contentPanel.phone-phase-tabbed>#phasePropertyResize:is(.resizing,:active)::before{background:var(--blue)}
  .phone-phase-switch-title{display:flex;align-items:center;align-self:stretch;flex:1;min-width:0;font-size:14px;font-weight:400;white-space:pre;cursor:pointer;-webkit-tap-highlight-color:transparent}
  .phone-phase-switch-title strong{font-weight:700}
- .phone-phase-tabs>button{display:grid;place-items:center;flex:none;width:26px;height:26px;padding:3px;border:1px solid #d0d4da!important;border-radius:6px;background:#eef2f7!important;color:#33445f!important;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+ .phone-phase-tabs>button{padding:3px;border:1px solid #d0d4da!important;border-radius:6px;background:#eef2f7!important;color:#33445f!important;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
  .phone-phase-tabs>button:is(:active,:focus-visible){background:var(--blue)!important;color:#fff!important}
- .phone-phase-tabs>button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
  .app>.layout.phone-content-open .battle #contentPanel.phone-phase-tabbed>.phone-content-preview{order:0;flex:0 0 clamp(140px,36dvh,360px);height:clamp(140px,36dvh,360px);min-height:0;max-height:none}
  .app>.layout.phone-content-open .battle #contentPanel.phone-phase-tabbed>.content-select-row{order:1}
  .app>.layout.phone-content-open .battle #contentPanel.phone-phase-tabbed>.page-controls{order:2;flex:1 1 0!important;min-height:72px!important}
@@ -943,21 +946,20 @@
  .phase-content-copy-heading{margin:4px 10px;font-size:14px;font-weight:700}
  .phase-content-copy-hint{margin:0 10px 6px;color:#687386;font-size:12px;line-height:1.5}
  .phase-content-copy-menu>button{box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
- .phase-content-copy-menu>button:is(:focus-visible,:active){background:var(--blue);color:#fff;outline:none}
  @media(pointer:coarse){.phase-content-copy-menu>button{min-height:44px}}
 
 /* ===== css/phase-heading-actions.css ===== */
 .phase-heading-actions{position:absolute;right:var(--panel-action-inset,38px);top:5px;height:26px;display:flex;align-items:center;gap:var(--panel-action-gap,6px);z-index:1}
- .app .layout .phase-heading-actions>:is(#addPage,#copyPage,#copyPageToContent,#addPhaseGroup,#addPhaseMaster,#duplicatePhaseMaster){display:grid;place-items:center;box-sizing:border-box;flex:none;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;margin:0!important;padding:3px!important;border:1px solid #d0d4da!important;border-radius:5px;background:#eef2f7!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important;font-size:18px;line-height:1;filter:none!important;transition:none!important;-webkit-tap-highlight-color:transparent;}
- .app .layout .phase-heading-actions>:is(#addPage,#copyPage,#copyPageToContent,#addPhaseGroup,#addPhaseMaster,#duplicatePhaseMaster):enabled:is(:hover:not(:where(.phone-touch-mode *)),:active,:focus-visible,.phone-control-pressed){background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important;filter:none!important}
+ .app .layout .phase-heading-actions>.heading-icon-action{--heading-icon-padding:3px;display:grid;place-items:center;box-sizing:border-box;flex:none;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;margin:0!important;padding:3px!important;border:1px solid #d0d4da!important;border-radius:5px;background:#eef2f7!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important;font-size:18px;line-height:1;filter:none!important;transition:none!important;-webkit-tap-highlight-color:transparent;}
+ .app .layout .phase-heading-actions>.heading-icon-action:enabled:is(:hover:not(:where(.phone-touch-mode *)),:active,:focus-visible,.phone-control-pressed){background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important;filter:none!important}
  .app .layout .page-tab-actions:has(>#phaseComparisonStatus[hidden]):not(:has(>#addPage)){display:none!important}
  @media(max-width:850px){.board-read-only .phase-heading-actions{display:none!important}}
- .app .layout :is(#undo,#redo,#contentObjectPin,#addPage,#copyPage,#copyPageToContent,#addPhaseMaster,#duplicatePhaseMaster){display:grid!important;place-items:center!important;box-sizing:border-box;padding:0!important;line-height:1}
- .app .layout :is(#undo,#redo,#contentObjectPin,#addPage,#copyPage,#copyPageToContent,#addPhaseMaster,#duplicatePhaseMaster)>svg{display:block;width:18px;height:18px;margin:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+ .app .layout :is(#undo,#redo,#contentObjectPin,.heading-icon-action){display:grid!important;place-items:center!important;box-sizing:border-box;padding:var(--heading-icon-padding,0px)!important;line-height:1}
+ .app .layout :is(#undo,#redo,#contentObjectPin,.heading-icon-action)>svg{display:block;width:18px;height:18px;margin:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 
 @media(min-width:851px){
  .board-read-only .phase-heading-actions{display:flex!important}
- .board-read-only .phase-heading-actions>:is(#addPage,#copyPage,#copyPageToContent,#addPhaseGroup,#addPhaseMaster,#duplicatePhaseMaster):disabled{opacity:.45;cursor:not-allowed}
+ .board-read-only .phase-heading-actions>.heading-icon-action:disabled{opacity:.45;cursor:not-allowed}
 }
 @media(max-width:850px){
  .board-read-only .app .layout :is(#addPage,#copyPage,#copyPageToContent,#addPhaseGroup,#addPhaseMaster,#duplicatePhaseMaster,.page-tab-edit,.page-tab-x,.phone-row-actions,.phase-group-menu-trigger,#clearBtn){display:none!important}
@@ -968,7 +970,6 @@
 
 /* ===== css/phase-item-menu.css ===== */
 .phase-item-menu{box-sizing:border-box;max-width:calc(100vw - 16px);overflow-y:auto}
- .phase-item-menu>button:focus-visible,.canvas-context-menu>button:is(:focus-visible,:active){background:var(--blue);color:#fff;outline:none}
  @media(pointer:coarse){.phase-item-menu>button,.canvas-context-menu>button{min-height:44px}}
 
 /* ===== css/object-list-long-press.css ===== */
@@ -980,7 +981,9 @@
 @media(max-width:850px){
   :is(#pages,#phaseMasters) .page-tab-name,#pages .page-index{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
   #pages .page-index,#objectList .object-index,#contentOptions .content-option-index{touch-action:none!important;cursor:grab;min-width:24px;align-self:stretch;display:flex;align-items:center;justify-content:center;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
+  #phaseMasters .page-index[draggable="true"]{touch-action:none!important}
   #phaseMasters .page-tab :is(.page-tab-edit,.page-tab-x),#contentOptions .content-options-scroll>.content-option-row .content-row-action{touch-action:none!important;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
+  #phaseMasters .phone-row-actions:disabled{touch-action:pan-y!important}
   #pages .page-tab :is(.page-tab-edit,.page-tab-x,input[type="checkbox"]),#objectList .object-row :is(.object-delete,.object-toggle,input[type="checkbox"]){touch-action:pan-y!important;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
   #phaseMasters .page-tab input[type="checkbox"]{touch-action:none!important}
   :is(#pages,#phaseMasters) .page-tab.dragging,#objectList .object-row.dragging,#contentOptions .content-option-row.dragging{opacity:.55}
@@ -988,7 +991,6 @@
 
 /* ===== css/content-item-menu.css ===== */
 @media(max-width:850px){#contentOptions .content-option-select{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}}
- .content-item-menu>button:focus-visible{background:var(--blue);color:#fff;outline:none}
  @media(pointer:coarse){.content-item-menu>button{min-height:44px}}
 
 /* ===== css/field-image-appearance.css ===== */
@@ -1188,14 +1190,16 @@
 body .app .layout :is(#toggleLayers,#toggleInspector,#toggleLayoutProperties,#toggleBattlePages),
 body .app .layout .phase-memo>summary{position:relative;padding-right:calc(var(--disclosure-size) + var(--disclosure-inset) + 6px)!important}
 body .app .layout :is(#toggleLayers,#toggleInspector,#toggleLayoutProperties,#toggleBattlePages)::after,
-body .app .layout .phase-memo>summary::after{
+body .app .layout .phase-memo>summary::after,
+body .app .layout :is(#contentPanel,#objectLayerPanel,#fieldGuideEditor,#pngPreview) .panel-disclosure::after,
+body .app .layout :is(#contentPanel,#objectLayerPanel,#fieldGuideEditor,#pngPreview) .heading-disclosure-mark{
  position:absolute!important;right:var(--disclosure-inset);top:50%;transform:translateY(-50%);
- width:var(--disclosure-size)!important;height:var(--disclosure-size);margin:0!important;float:none!important;
+ display:block;width:var(--disclosure-size)!important;height:var(--disclosure-size);margin:0!important;float:none!important;
  font-family:monospace!important;font-size:var(--disclosure-font)!important;font-weight:var(--disclosure-weight)!important;line-height:var(--disclosure-size)!important;text-align:center;
 }
 body .app .layout .phase-memo:not([open])>summary::after{content:'＋'}
 body .app .layout .phase-memo[open]>summary::after{content:'−'}
-body .app .layout :is(.desktop-phase-collapse,.phone-object-collapse,#phonePhaseSectionToggle,.phase-group-toggle){
+body .app .layout :is(.heading-disclosure-control,#phonePhaseSectionToggle,.phase-group-toggle){
  display:grid;place-items:center;box-sizing:border-box;flex:0 0 var(--disclosure-size)!important;
  width:var(--disclosure-size)!important;min-width:var(--disclosure-size)!important;height:var(--disclosure-size)!important;min-height:var(--disclosure-size)!important;
  padding:0!important;margin:0;font-family:monospace!important;font-size:var(--disclosure-font)!important;font-weight:var(--disclosure-weight)!important;line-height:1!important;
@@ -1244,8 +1248,9 @@ body .app .layout #contentSelect::after{
  .board-read-only .phone-view-content:not(.png-reader-controls)>.phone-reader-tabs{display:flex;align-items:center;flex:0 0 var(--panel-heading-height);height:var(--panel-heading-height);margin-top:8px;padding:0 5px 0 11px;gap:6px;border:1px solid #d0d4da;border-radius:7px 7px 0 0;background:#eef2f7;color:#33445f}
  .phone-reader-tabs button{font:inherit;color:inherit;background:transparent;padding:0;border:0}
  .phone-reader-title{flex:1;min-width:0;text-align:left;height:100%}
- .phone-reader-switch,.phone-reader-collapse{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border-radius:4px!important}
- .phone-reader-switch svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ .phone-reader-tabs{--heading-control-size:28px;--heading-control-flex:0 0 28px;--heading-switch-stroke:1.8}
+ .phone-reader-switch,.phone-reader-collapse{border-radius:4px!important}
+
  .phone-reader-collapse{font-size:16px!important;font-weight:700!important}
  .board-read-only .app .layout .right .phone-view-content:not(.png-reader-controls)>.page-controls{margin-top:0!important;border-top:0!important;border-radius:0 0 7px 7px!important}
  .board-read-only .phone-view-content:not(.png-reader-controls)>.page-controls>.phase-heading-row{display:none!important}
@@ -1324,7 +1329,7 @@ body .app .layout #contentSelect::after{
 @media(max-width:850px){
  .app .layout .phone-object-tabs button:not(.phone-object-collapse),
  .app .layout .phone-phase-tabs>#phonePhaseSwitch-toggle{box-sizing:border-box;flex:0 0 28px;width:28px;min-width:28px;height:28px;min-height:28px}
- .app .layout .phase-heading-actions>:is(#addPage,#copyPage,#copyPageToContent,#addPhaseGroup,#addPhaseMaster,#duplicatePhaseMaster){flex:0 0 28px;width:28px!important;min-width:28px!important;height:28px!important;min-height:28px!important}
+ .app .layout .phase-heading-actions>.heading-icon-action{flex:0 0 28px;width:28px!important;min-width:28px!important;height:28px!important;min-height:28px!important}
  .app .layout .phase-heading-actions{height:28px;top:4px}
  .app .layout.phone-content-open .battle .phone-content-help{box-sizing:border-box;flex:0 0 24px;width:24px;min-width:24px;height:24px;min-height:24px}
 }
@@ -1456,7 +1461,6 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 .mode-switch-menu>button{display:flex;align-items:center;width:100%;min-height:40px;padding:8px;color:#111;background:#fff;border:0;border-radius:4px;text-align:left}
 .mode-switch-menu>[data-mode]::before{content:'';width:22px;flex:none}
 .mode-switch-menu>[aria-checked=true]::before{content:'✓'}
-.mode-switch-menu>button:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible){background:var(--blue);color:#fff;outline:none}
 .edit-mode-toggle .mode-chevron{margin-left:3px}
 @media(max-width:850px){
  .app>.top #editModeToggle,.png-preview-active .app .top #editModeToggle{width:36px!important;min-width:36px!important;max-width:36px!important;height:36px!important;padding:0 2px!important;gap:1px}
@@ -1595,7 +1599,7 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 @media(max-width:850px){.app .layout.phone-materials-open>.left.preset-managing{display:flex!important;flex-direction:column;overflow:hidden!important}.left>#userPresetManager:not([hidden]){border-radius:6px}}
 
 /* The same material toolbar remains available in placement and management. */
-.app .layout>.left>.object-pane-actions>.preset-manage{position:static;display:grid;place-items:center;box-sizing:border-box;flex:0 0 34px;width:34px;min-width:34px;max-width:34px;height:34px;min-height:34px;margin:0;padding:3px;border:1px solid #999!important;border-radius:6px;background:#fff!important;color:#000!important;-webkit-text-fill-color:#000!important}.app .layout>.left>.object-pane-actions>.preset-manage svg{width:24px;height:24px}.app .layout>.left>.object-pane-actions>.preset-manage:is(:hover:not(:where(.phone-touch-mode *)),:active,.phone-control-pressed,:focus-visible){background:var(--press-bg,var(--blue))!important;border-color:var(--blue)!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important}.left.preset-managing>.object-pane-actions #clearBtn{display:none!important}.left.preset-managing #categoryModeToggle:disabled{opacity:.45;filter:none!important;background:#fff!important;color:#000!important;border-color:#999!important}.left:not(.pinned):not(.palette-hover-open):not(:focus-within):not(.preset-managing)>.object-pane-actions>.preset-manage{display:none}.left>#userPresetManager .preset-manager-heading{padding-left:8px}@media(max-width:850px){.app>.layout.phone-materials-open>.left>.object-pane-actions{display:flex!important;flex:none}}
+.app .layout>.left>.object-pane-actions>.preset-manage{position:static;display:grid;place-items:center;box-sizing:border-box;flex:0 0 36px;width:36px;min-width:36px;max-width:36px;height:36px;min-height:36px;margin:0;padding:3px;border:1px solid #999!important;border-radius:6px;background:#fff!important;color:#000!important;-webkit-text-fill-color:#000!important}.app .layout>.left>.object-pane-actions>.preset-manage svg{width:24px;height:24px}.app .layout>.left>.object-pane-actions>.preset-manage:is(:hover:not(:where(.phone-touch-mode *)),:active,.phone-control-pressed,:focus-visible){background:var(--press-bg,var(--blue))!important;border-color:var(--blue)!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important}.left.preset-managing>.object-pane-actions #clearBtn{display:none!important}.left.preset-managing #categoryModeToggle:disabled{opacity:.45;filter:none!important;background:#fff!important;color:#000!important;border-color:#999!important}.left:not(.pinned):not(.palette-hover-open):not(:focus-within):not(.preset-managing)>.object-pane-actions>.preset-manage{display:none}.left>#userPresetManager .preset-manager-heading{padding-left:8px}@media(max-width:850px){.app>.layout.phone-materials-open>.left>.object-pane-actions{display:flex!important;flex:none}}
 
 .app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming>[data-cancel-group-addition]{display:grid!important;grid-column:3;grid-row:1;color:inherit}
 
@@ -1626,7 +1630,7 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 }
 
 /* Pin controls the pane itself, separate from the material view controls. */
-@media(min-width:851px){.app .layout>.left>.object-pane-actions>#leftRailToggle{margin-left:auto!important}}
+@media(min-width:851px){.app .layout>.left>.object-pane-actions{gap:6px}.app .layout>.left>.object-pane-actions>#leftRailToggle{margin-left:auto!important}}
 
 @media(max-width:850px){.app>.layout>.left>.object-pane-actions>:is(.preset-manage,#categoryModeToggle){box-sizing:border-box;flex:0 0 40px;width:40px!important;min-width:40px!important;max-width:40px!important;height:40px!important;min-height:40px!important;max-height:40px!important;padding:3px;border-radius:6px}}
 
@@ -1689,10 +1693,11 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 .left>#userPresetManager .preset-manager-hint[hidden]{display:none}
 
 /* Inline preset confirmation matches the content-list edit actions. */
-.left>#userPresetManager .preset-manager-row.renaming>.preset-manager-action{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:22px;min-width:22px;height:23px;min-height:23px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent!important;color:#111!important;-webkit-text-fill-color:#111!important;font-size:14px;font-weight:400;line-height:1;filter:none!important}
+:is(.left>#userPresetManager .preset-manager-row.renaming,.app .layout :is(#pages,#phaseMasters) .renaming)>.row-edit-control{box-sizing:border-box;align-items:center;justify-content:center;width:22px;min-width:22px;height:23px;min-height:23px;padding:0;border:1px solid transparent;border-radius:4px;font-size:14px;line-height:1}
+.left>#userPresetManager .preset-manager-row.renaming>.preset-manager-action{display:inline-flex;background:transparent!important;color:#111!important;-webkit-text-fill-color:#111!important;font-weight:400;filter:none!important}
 .left>#userPresetManager .preset-manager-row.renaming>.preset-manager-action:hover:not(:where(.phone-touch-mode *)){background:#fff!important;border-color:#999!important;color:#111!important;-webkit-text-fill-color:#111!important}
 
-.app .layout :is(#pages,#phaseMasters) .addition-confirm{box-sizing:border-box;display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 22px;width:22px;min-width:22px;height:23px;min-height:23px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent!important;color:#111!important;-webkit-text-fill-color:#111!important;font:inherit;font-size:14px;line-height:1;cursor:pointer}
+.app .layout :is(#pages,#phaseMasters) .addition-confirm{display:inline-flex!important;flex:0 0 22px;background:transparent!important;color:#111!important;-webkit-text-fill-color:#111!important;font:inherit;cursor:pointer}
 .app .layout :is(#pages,#phaseMasters) .addition-confirm:hover:not(:where(.phone-touch-mode *)){background:#fff!important;border-color:#999}
 .app .layout :is(#pages,#phaseMasters) .page-tab.renaming:has(>.addition-confirm)>.page-tab-x{margin-left:0}
 .app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming:has(>.addition-confirm){grid-template-columns:var(--group-name-offset,38px) minmax(0,1fr) 22px 22px;column-gap:4px}
@@ -1825,11 +1830,11 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 .guide-property-group+.guide-property-group,.guide-shape-group+.guide-shape-group{border-top:1px solid var(--property-separator-color);padding-top:var(--property-separator-space);margin-top:var(--property-field-gap)}
 :is(#fieldGuideEditor,#pngPreview) .guide-property-frame{box-sizing:border-box;min-width:0;border:1px solid #cbd3df;border-radius:6px;padding:0;margin:12px 0}
 #fieldGuideEditor .guide-property-group>h3{margin:0;font-size:14px;font-weight:600}
-:is(#fieldGuideEditor,#pngPreview) .guide-section-toggle{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;height:36px;margin:0;padding:0 11px;border:0;border-radius:5px 5px 0 0;background:#eef2f7!important;color:#33445f!important;-webkit-text-fill-color:currentColor!important;font-family:inherit;font-size:14px;font-weight:700;line-height:normal;text-align:left;cursor:pointer;filter:none;-webkit-tap-highlight-color:transparent}
-:is(#fieldGuideEditor,#pngPreview) .guide-section-toggle:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
-:is(#fieldGuideEditor,#pngPreview) .guide-section-toggle:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active){background:var(--blue)!important;color:#fff!important}
-:is(#fieldGuideEditor,#pngPreview) .guide-section-toggle[aria-expanded="false"]{border-radius:5px}
-#fieldGuideEditor .guide-section-mark{flex:none;font-weight:400}
+:is(#fieldGuideEditor,#pngPreview) .heading-disclosure-surface{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;height:36px;margin:0;padding:0 11px;border:0;border-radius:5px 5px 0 0;background:#eef2f7!important;color:#33445f!important;-webkit-text-fill-color:currentColor!important;font-family:inherit;font-size:14px;font-weight:700;line-height:normal;text-align:left;cursor:pointer;filter:none;-webkit-tap-highlight-color:transparent}
+:is(#fieldGuideEditor,#pngPreview) .heading-disclosure-surface:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+:is(#fieldGuideEditor,#pngPreview) .heading-disclosure-surface:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active){background:var(--blue)!important;color:#fff!important}
+:is(#fieldGuideEditor,#pngPreview) .heading-disclosure-surface[aria-expanded="false"]{border-radius:5px}
+
 #fieldGuideEditor .guide-section-body{margin:0;padding:10px;min-width:0}
 :is(#fieldGuideEditor,#pngPreview) .guide-property-frame>.guide-section-body{display:flex;flex-direction:column;gap:10px}
 #fieldGuideEditor .guide-section-body[hidden]{display:none!important}
@@ -1986,7 +1991,7 @@ body .app .layout :is(#phaseMasterAssignment,#phaseMasterGroupProperties)>.accor
 body .app .layout .left .accordion-toggle[aria-expanded="true"],
 body .app .layout .phone-object-tabs:has(.phone-object-collapse[aria-expanded="true"]),
 body .app .layout #pngPreview .png-preview-settings:not(.png-properties-collapsed)>h3,
-body .app .layout :is(#fieldGuideEditor,#pngPreview) .guide-section-toggle[aria-expanded="true"]{border-bottom:1px solid #d0d4da!important}
+body .app .layout :is(#fieldGuideEditor,#pngPreview) .heading-disclosure-surface[aria-expanded="true"]{border-bottom:1px solid #d0d4da!important}
 @media(min-width:851px){#phaseMemo #outputNotePhase{box-sizing:border-box;flex:none;width:100%;min-width:0;max-width:100%;padding:6px;border:1px solid #d5dce6;border-radius:5px;background:#f8fafc;color:#17212c;font:inherit}#phaseMemo #outputNotePhase:focus{outline:2px solid var(--blue);outline-offset:-1px}}
 @media(min-width:851px){#desktopPhaseSwitch:disabled{opacity:.4;}}
 
@@ -2054,7 +2059,6 @@ body .app .layout :is(#fieldGuideEditor,#pngPreview) .guide-section-toggle[aria-
 /* Labels keep menu text and accessible names intact. */
 @media(min-width:851px){[role="menu"] button[data-shortcut]{display:flex;align-items:center;justify-content:space-between;gap:24px}[role="menu"] button[data-shortcut]::after{content:attr(data-shortcut);font-size:11px;font-weight:400;opacity:.65;white-space:nowrap;flex-shrink:0}}
 #shortcutDialog kbd{font:inherit;font-size:12px;overflow-wrap:anywhere}#shortcutDialog td:first-child{width:38%}
-@media(min-width:851px){[role="menu"]>button:focus-visible:not(:disabled){background:var(--blue)!important;color:#fff!important;-webkit-text-fill-color:#fff!important;outline:none}}
 
 .app>.top>.actions[hidden]{display:none!important}
 @media(min-width:851px){.app>.top.phone-menu-open>#headerActions{gap:0;padding:5px;min-width:190px;width:220px;border-radius:6px;box-shadow:0 5px 14px #0003}.app>.top.phone-menu-open>#headerActions>button.btn{font:inherit;font-size:14px;min-height:34px!important;padding:8px 10px;border:0;border-radius:4px;text-align:left!important;background:transparent;color:#000;justify-content:space-between}.app>.top.phone-menu-open>#headerActions>button.btn:enabled:is(:hover,:focus-visible){background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important}}
@@ -2198,7 +2202,6 @@ body .app .layout #phaseMasterListPanel>.phase-heading-row{border-bottom:1px sol
 body .app .layout :is(#contentPanel,#objectLayerPanel,#fieldGuideEditor,#pngPreview) .panel-disclosure{box-sizing:border-box;position:relative;display:flex;align-items:center;flex-shrink:0;height:36px!important;min-height:36px!important;max-height:36px;margin:0!important;padding-top:0!important;padding-bottom:0!important;border:0!important;border-bottom:1px solid transparent!important;line-height:normal;text-align:left}
 body .app .layout :is(#contentPanel,#objectLayerPanel,#fieldGuideEditor,#pngPreview) .panel-disclosure[aria-expanded="true"]{border-bottom-color:#d0d4da!important;border-radius:6px 6px 0 0}
 body .app .layout :is(#contentPanel,#objectLayerPanel,#fieldGuideEditor,#pngPreview) .panel-disclosure[aria-expanded="false"]{border-radius:6px;border-bottom:1px solid transparent!important}
-body .app .layout :is(#contentPanel,#objectLayerPanel,#fieldGuideEditor,#pngPreview) .panel-disclosure::after,body .app .layout #fieldGuideEditor .panel-disclosure>.guide-section-mark{position:absolute!important;right:var(--disclosure-inset);top:50%;transform:translateY(-50%);display:block;width:var(--disclosure-size)!important;height:var(--disclosure-size);margin:0!important;float:none!important;font-family:monospace!important;font-size:var(--disclosure-font)!important;font-weight:var(--disclosure-weight)!important;line-height:var(--disclosure-size)!important;text-align:center}
 body .app .layout #fieldGuideEditor .panel-disclosure::after{content:none}
 
 @media(max-width:850px){body .app .layout #phaseMasters .page-tab:not(.renaming)>.page-tab-x{display:grid!important;place-items:center}}
@@ -2448,31 +2451,27 @@ body .app.workspace-background-active .left :is(.phone-material-help,.phone-mate
 #workspaceBackgroundStatus{font-size:12px;min-height:1.4em;color:#33445f}
 @media print{.app.workspace-background-active>#workspaceBackground{display:none!important}}
 
-/* Ivory content surfaces: one translucent card, transparent inner wrappers. */
-body.workspace-background-active .app.workspace-background-active #contentPanel>:is(.page-controls,.content-properties,.panel-view-frame){background:rgba(250,249,244,.96)!important;color:#17212c;border-color:#d3cebf!important}
+/* Inner wrappers do not add a second translucent surface. */
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(.page-list-box,#pageListPanel,#phaseMasterRowsPanel,.page-tabs,.phase-master-phase-body,#phaseMemo,#phaseGroupProperties,.master-group-settings,.panel-view-body,.phase-memo-reading){background:transparent!important}
-body.workspace-background-active .app.workspace-background-active #contentPanel :is(.phase-heading-row,.phone-object-tabs,.content-properties>.accordion-toggle){background:rgba(243,241,232,.92)!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important}
-body.workspace-background-active .app.workspace-background-active #contentPanel :is(.phase-heading-row>:is(.battle-pages-toggle,#toggleBattlePages),.phone-object-collapse){background:transparent!important}
-body.workspace-background-active .app.workspace-background-active #contentPanel .panel-disclosure:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible){background:var(--blue)!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
 
 /* Trial content window skin. Existing views, controls and dimensions stay shared. */
 body.workspace-background-active .app.workspace-background-active{--phone-collapsed-panel-bg:var(--workspace-inner-overlay,transparent);--workspace-content-ink:#f7eac3;--workspace-content-muted:#d8cdaa;--panel-reading-heading-bg:rgba(27,42,55,.65);--panel-reading-heading-fg:var(--workspace-content-ink);--board-header-text:var(--workspace-content-ink);--workspace-content-gold:#dec681;--workspace-control-hover:rgba(193,145,45,.3);--panel-caption-muted:var(--workspace-content-ink);--panel-caption-strong:var(--workspace-content-ink);--workspace-scroll-thumb:#dec68155;--workspace-scroll-thumb-hover:#dec681a6;--workspace-selection-shadow:inset 2px 0 0 var(--workspace-content-gold);--property-label-fg:var(--workspace-content-ink)}
-body.workspace-background-active .app.workspace-background-active :is(#fieldGuideEditor .guide-editor-heading,#fieldGuideEditor .guide-properties-title,#fieldGuideEditor .guide-section-heading,#fieldGuideEditor .panel-view-header,.content-heading-row,.right>.layer-group>.board-title-row,#objectLayerPanel .property-heading,.phone-view-content>.phone-reader-tabs,#pngPreview .png-preview-heading,#pngPreview .png-preview-settings>h3,#pngPreview .output-switch-tabs,.png-preview-settings #phaseMemo>summary,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phase-heading-row,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phone-object-tabs,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .content-properties>.accordion-toggle){--workspace-content-ink:var(--workspace-title-ink,#f0f8fc);background:var(--workspace-title-bg,rgba(27,42,55,.65))!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;box-sizing:border-box;border:1px solid var(--workspace-frame)!important;box-shadow:none;text-shadow:0 1px 2px #000}
-body.workspace-background-active .app.workspace-background-active :is(.content-heading-row,.right>.layer-group>.board-title-row,#pngPreview .png-preview-heading,#pngPreview .png-preview-settings>h3,#pngPreview .output-switch-tabs,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phase-heading-row,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phone-object-tabs,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .master-list-heading) :where(button,.phone-object-tabs-title,#toggleContent,#toggleBattlePages),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #editUsedField{background:transparent!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important}
-body.workspace-background-active .app.workspace-background-active :is(.content-heading-row,.right>.layer-group>.board-title-row,#pngPreview .png-preview-heading,#pngPreview .png-preview-settings>h3,#pngPreview .output-switch-tabs,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phase-heading-row,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phone-object-tabs) button:enabled:not(#toggleContent,#toggleObjectList):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active #objectLayerPanel #objectList .object-row .object-toggle:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,.png-preview-settings,#fieldGuideEditor .guide-editor-properties) .color-trigger:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #editUsedField:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #contentSelect:enabled:is(:hover:not(:where(.phone-touch-mode *)),:active,.phone-control-pressed){background:var(--workspace-control-hover)!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important;filter:none!important}
+body.workspace-background-active .app.workspace-background-active :is(.panel-surface-title,.png-preview-settings #phaseMemo>summary){--workspace-content-ink:var(--workspace-title-ink,#f0f8fc);background:var(--workspace-title-bg,rgba(27,42,55,.65))!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;box-sizing:border-box;border:1px solid var(--workspace-frame)!important;box-shadow:none;text-shadow:0 1px 2px #000}
+body.workspace-background-active .app.workspace-background-active :is(.panel-surface-controls,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .master-list-heading) :where(button,.phone-object-tabs-title,#toggleContent,#toggleBattlePages),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #editUsedField{background:transparent!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important}
+body.workspace-background-active .app.workspace-background-active .panel-surface-controls button:enabled:not(#toggleContent,#toggleObjectList):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .panel-surface-controls button:enabled:not(#toggleContent,#toggleObjectList):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active #objectLayerPanel #objectList .object-row .object-toggle:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,.png-preview-settings,#fieldGuideEditor .guide-editor-properties) .color-trigger:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #editUsedField:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #contentSelect:enabled:is(:hover:not(:where(.phone-touch-mode *)),:active,.phone-control-pressed){background:var(--workspace-control-hover)!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important;filter:none!important}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui>:is(.page-controls,.content-properties,.panel-view-frame){background:var(--workspace-inner-overlay,transparent)!important;color:var(--workspace-content-ink);border:0!important;box-shadow:inset 0 0 0 1px var(--workspace-frame)!important}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(.phase-master-phase-body,#phaseGroupProperties){color:var(--workspace-content-ink)}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #fieldUsageNote{color:var(--workspace-content-muted)}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) :is(.page-tab,.phase-group-heading,.object-row){background:transparent!important;color:var(--workspace-content-ink)!important;border-color:transparent!important;box-shadow:none!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) :is(.phase-group-heading,.object-group-row){background:rgba(216,239,255,.12)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-row{background:transparent!important;color:var(--workspace-content-ink)!important;border-color:transparent!important;box-shadow:none!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-group-row{background:rgba(216,239,255,.12)!important}
 
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) :is(.page-tab,.phase-group-heading,.object-row) :is(.object-name,.object-name *,.object-index,.object-delete,.object-toggle,.object-group-disclosure,.page-index,.page-tab-name,.page-tab-edit,.page-tab-x,.phase-group-name,.phase-group-toggle,.phase-group-menu-trigger,.phase-group-delete){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) :is(.page-tab,.phase-group-heading,.object-row):is(:hover:not(:where(.phone-touch-mode *)),:has(:focus-visible)){background:linear-gradient(90deg,#b2d6ec5c,#d8efff26,transparent)!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) :is(.page-tab.selected,.page-tab.phase-selected,.phase-group-heading.active,.object-row.selected){background:linear-gradient(90deg,#6798b4b3,#9cc6df55,#b9dcee14)!important;border-top-color:transparent!important;border-right-color:transparent!important;border-bottom-color:transparent!important;border-left-color:var(--workspace-content-gold)!important;box-shadow:var(--workspace-selection-shadow)!important;color:var(--workspace-content-ink)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-row :is(.object-name,.object-name *,.object-index,.object-delete,.object-toggle,.object-group-disclosure,.page-index,.page-tab-name,.page-tab-edit,.page-tab-x,.phase-group-name,.phase-group-toggle,.phase-group-menu-trigger,.phase-group-delete){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-row:is(:hover:not(:where(.phone-touch-mode *)),:has(:focus-visible)){background:linear-gradient(90deg,#b2d6ec5c,#d8efff26,transparent)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) :is(.list-row.selected,.list-row.phase-selected,.list-group-row.active){background:linear-gradient(90deg,#6798b4b3,#9cc6df55,#b9dcee14)!important;border-top-color:transparent!important;border-right-color:transparent!important;border-bottom-color:transparent!important;border-left-color:var(--workspace-content-gold)!important;box-shadow:var(--workspace-selection-shadow)!important;color:var(--workspace-content-ink)!important}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .phase-group-heading.group-expanded::before{border-color:var(--workspace-frame);background-image:linear-gradient(var(--workspace-frame),var(--workspace-frame))}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters) .phase-group-heading.active:not(.drop-before):not(.drop-after)::after{border-left-color:var(--workspace-content-gold)!important;box-shadow:var(--workspace-selection-shadow)!important}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phone-object-tabs :is(.phone-object-tabs-title,.phone-object-tabs-title *,button,button *){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) :is(.page-tab,.phase-group-heading,.object-row) button{color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-row button{color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
 
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList){--list-drop-color:var(--workspace-content-gold);--list-move-color:var(--workspace-content-gold);--list-move-shadow:inset 0 0 0 3px color-mix(in srgb,var(--workspace-content-gold) 20%,transparent)}
 
@@ -2535,7 +2534,6 @@ body.workspace-background-active .app.workspace-background-active :is(#contentPa
 /* Focus and expanded choice triggers use the content theme, including native controls. */
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(input[type=text],input[type=number],input:not([type]),select,textarea,.color-trigger,#contentSelect):focus,body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #contentSelect[aria-expanded="true"]{outline:2px solid var(--workspace-content-gold)!important;outline-offset:-2px!important}
 
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #contentSelect{background:var(--workspace-title-bg,rgba(27,42,55,.65))!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #contentSelect::after{color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
 
 /* Additional hosts of the same pane parts (desktop sidebar, phone tabs and output settings). */
@@ -2543,8 +2541,8 @@ body.workspace-background-active .app.workspace-background-active :is(#objectLay
 body.workspace-background-active .app.workspace-background-active :is(#objectLayerPanel,.workspace-theme-panels) :is(.property-group,.output-tab-group),body.workspace-background-active .app.workspace-background-active #pngPreview .png-preview-settings{background:var(--workspace-inner-overlay,transparent)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--workspace-frame)!important}
 body.workspace-background-active .app.workspace-background-active :is(#objectLayerPanel,.workspace-theme-panels) :is(.property-content,.desktop-phase-sidebar,.phone-reader-properties,.panel-view-body),body.workspace-background-active .app.workspace-background-active #pngPreview :is(.png-preview-content,.png-preview-settings-body,.output-section,.phase-memo,.phase-memo-body){background:transparent!important;color:var(--workspace-content-ink)!important}
 body.workspace-background-active .app.workspace-background-active :is(#objectLayerPanel,.workspace-theme-properties) :is(label,legend,.field>span,.output-phase-gap>span){color:var(--workspace-content-ink)!important;font-weight:700!important}
-body.workspace-background-active .app.workspace-background-active :is(#objectLayerPanel,.workspace-theme-properties) :is(button,.btn):not(:where([role=menu] *,#contentOptions *,.color-popover *,.property-heading)){--press-bg:var(--workspace-control-hover);--press-fg:var(--workspace-content-ink);background:transparent!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important}
-body.workspace-background-active .app.workspace-background-active :is(#objectLayerPanel,.workspace-theme-properties) :is(button,.btn):enabled:not(:where(.object-name,.object-delete,.page-tab-x,.phase-group-ungroup,#toggleObjectList,#toggleContent,.object-group-disclosure,.property-heading,.content-properties>.accordion-toggle,.color-popover *)):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){background:var(--workspace-control-hover)!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
+body.workspace-background-active .app.workspace-background-active :is(#objectLayerPanel,.workspace-theme-properties) :is(button,.btn):not(:where(.handle,[role=menu] *,#contentOptions *,.color-popover *,.property-heading)){--press-bg:var(--workspace-control-hover);--press-fg:var(--workspace-content-ink);background:transparent!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important}
+body.workspace-background-active .app.workspace-background-active :is(#objectLayerPanel,.workspace-theme-properties) :is(button,.btn):enabled:not(:where(.handle,.object-name,.object-delete,.page-tab-x,.phase-group-ungroup,#toggleObjectList,#toggleContent,.object-group-disclosure,.property-heading,.content-properties>.accordion-toggle,.color-popover *)):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){background:var(--workspace-control-hover)!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
 body.workspace-background-active .app.workspace-background-active #objectList :is(.object-row,.object-name,.object-name *){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
 body.workspace-background-active .app.workspace-background-active #objectList .object-row :is(button,.object-toggle){background:transparent!important;border-color:var(--workspace-frame)!important}
 body.workspace-background-active .app.workspace-background-active #objectList .object-row .object-delete:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){background:transparent!important;color:#ef7d7d!important;-webkit-text-fill-color:#ef7d7d!important}
@@ -2565,7 +2563,7 @@ body.workspace-background-active .app.workspace-background-active #pngPreview[da
 body.workspace-background-active .app.workspace-background-active #pngPreview #stage{color:#17212c}
 
 /* Two-row phone canvas headers retain their existing geometry. */
-body.workspace-background-active .app.workspace-background-active :is(#fieldGuideEditor .guide-section-heading,.content-heading-row,#contentPanel .phase-heading-row,#contentPanel .phone-object-tabs,#objectLayerPanel .property-heading,#objectLayerPanel .phone-object-tabs,.phone-view-content>.phone-reader-tabs,#pngPreview .png-preview-settings>h3,#pngPreview .output-switch-tabs){height:var(--panel-heading-height,36px)!important;min-height:var(--panel-heading-height,36px)!important;max-height:var(--panel-heading-height,36px)}
+body.workspace-background-active .app.workspace-background-active .panel-surface-compact{height:var(--panel-heading-height,36px)!important;min-height:var(--panel-heading-height,36px)!important;max-height:var(--panel-heading-height,36px)}
 
 /* Complete the shared frame and state treatment at the existing component boundaries. */
 body.workspace-background-active .app.workspace-background-active #objectLayerPanel .property-group{--panel-frame-border:transparent}
@@ -2584,7 +2582,7 @@ body.workspace-background-active .app.workspace-background-active :is(#objectLay
 
 body.workspace-background-active .app.workspace-background-active :is(.phone-view-content,.png-reader-controls){background:transparent!important;color:var(--workspace-content-ink)!important}
 
-body.workspace-background-active .app.workspace-background-active #inspector .property-icon-toggle :is(svg,svg *){color:inherit!important;stroke:currentColor!important}
+
 body.workspace-background-active .app.workspace-background-active #pngPreview .png-preview-settings :is(h4,p){color:var(--workspace-content-ink)!important}
 body.workspace-background-active .app.workspace-background-active #pngPreview .png-preview-settings #phaseMemo{background:transparent!important;border-color:var(--workspace-frame)!important}
 body.workspace-background-active .app.workspace-background-active :is(.board-title-row,.png-preview-heading) .board-zoom-group{background:transparent!important;color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important}
@@ -2593,20 +2591,20 @@ body.workspace-background-active .app.workspace-background-active :is(#objectLay
 
 body.workspace-background-active .app.workspace-background-active :is(#objectLayerPanel,.workspace-theme-properties) .panel-view-header[data-expanded=false],body.workspace-background-active .app.workspace-background-active .right>.layer-group>.board-title-row:has(>#toggleObjectList[aria-expanded=false]){border-radius:var(--panel-corner-radius)!important}
 
-body.workspace-background-active .app.workspace-background-active #objectList .object-toggle :is(svg,svg *){color:inherit!important;stroke:currentColor!important}
+body.workspace-background-active .app.workspace-background-active :is(#inspector,#objectList) .object-state-control :is(svg,svg *){color:inherit!important;stroke:currentColor!important}
 
 /* Group disclosure controls share ink, hover and a fixed-size arrow in both lists. */
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-lists) :is(#pages,#phaseMasters,#objectList) :is(.phase-group-toggle,.object-group-disclosure){cursor:pointer;background:transparent!important;border:0!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-lists) :is(#pages,#phaseMasters,#objectList) .list-group-disclosure{cursor:pointer;background:transparent!important;border:0!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
 body.workspace-background-active .app.workspace-background-active :is(#pages,#phaseMasters) .phase-group-heading:not(.group-expanded)::before{content:"";position:absolute;left:-1px;right:-1px;top:-1px;height:calc(100% + 2px);box-sizing:border-box;border:1px solid var(--workspace-frame);border-radius:6px;background:none;pointer-events:none;z-index:2}
 
 /* Retain the original desktop text / phone SVG appearance; stabilize only the arrow slot. */
 @media(min-width:851px){body.workspace-background-active .app.workspace-background-active :is(#pages,#phaseMasters,#objectList) :is(.phase-group-disclosure-text,.group-disclosure-text){box-sizing:border-box;width:18px;min-width:18px;height:22px;line-height:22px;text-align:center;margin-inline:auto}}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-lists) :is(#pages,#phaseMasters,#objectList) :is(.phase-group-toggle,.object-group-disclosure) :is(span,svg,svg *){color:inherit!important;-webkit-text-fill-color:inherit!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-lists) :is(#pages,#phaseMasters,#objectList) .list-group-disclosure :is(span,svg,svg *){color:inherit!important;-webkit-text-fill-color:inherit!important}
 
 /* A standalone disclosure owns both its frame and its inner action surface.
    Keep the frame/base identical to wrapped headings; paint hover only inside it. */
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#contentSelect,#phaseMasterAssignment>.accordion-toggle,#phaseMasterGroupProperties>.accordion-toggle,#toggleLayers,#toggleInspector,.png-preview-settings #phaseMemo>summary,#fieldGuideEditor .guide-section-heading),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#contentSelect,#phaseMasterAssignment>.accordion-toggle,#phaseMasterGroupProperties>.accordion-toggle,#toggleLayers,#toggleInspector,.png-preview-settings #phaseMemo>summary,#fieldGuideEditor .guide-section-heading):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;background-color:var(--workspace-title-bg,rgba(27,42,55,.65))!important;background-image:linear-gradient(var(--workspace-heading-overlay,transparent),var(--workspace-heading-overlay,transparent))!important;background-clip:padding-box!important;border-color:var(--workspace-frame)!important;filter:none!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#contentSelect,#phaseMasterAssignment>.accordion-toggle,#phaseMasterGroupProperties>.accordion-toggle,#toggleLayers,#toggleInspector,.png-preview-settings #phaseMemo>summary,#fieldGuideEditor .guide-section-heading:not(:has(.guide-shape-actions :is(:hover,:focus-visible,:active,.phone-control-pressed)))):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){--workspace-heading-overlay:var(--workspace-control-hover)}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .panel-surface-overlay,body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .panel-surface-overlay:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;background-color:var(--workspace-title-bg,rgba(27,42,55,.65))!important;background-image:linear-gradient(var(--workspace-heading-overlay,transparent),var(--workspace-heading-overlay,transparent))!important;background-clip:padding-box!important;border-color:var(--workspace-frame)!important;filter:none!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(.panel-surface-overlay:not(:has(.guide-shape-actions :is(:hover,:focus-visible,:active,.phone-control-pressed)))):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){--workspace-heading-overlay:var(--workspace-control-hover)}
 
 body.workspace-background-active .app.workspace-background-active .right>.layer-group{border-width:0!important}
 
@@ -2679,15 +2677,15 @@ body.workspace-background-active .app.workspace-background-active .left>#userPre
 body.workspace-background-active .app.workspace-background-active .left>#userPresetManager .preset-manager-row:not(.renaming)>.preset-manager-desktop-delete:not(:hover),body.workspace-background-active .app.workspace-background-active .left>#userPresetManager .preset-manager-row:not(.renaming):hover>.preset-manager-desktop-delete:not(:hover){background:transparent!important;border-color:transparent!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
 
 /* Shared list/property cards own one outline; open headers own the separator. */
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>:is(.page-controls,#phaseMasterAssignment),:is(#objectLayerPanel,.workspace-theme-panels) .property-group:has(>#toggleLayers,>#toggleInspector),#fieldGuideEditor .guide-editor-properties,#fieldGuideEditor .guide-property-frame):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame){position:var(--workspace-card-position,relative)!important;border-radius:var(--panel-corner-radius)!important;box-shadow:none!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>:is(.page-controls,#phaseMasterAssignment),:is(#objectLayerPanel,.workspace-theme-panels) .property-group:has(>#toggleLayers,>#toggleInspector),#fieldGuideEditor .guide-editor-properties,#fieldGuideEditor .guide-property-frame):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame)::after{content:"";position:absolute;inset:0;border:1px solid var(--workspace-frame);border-radius:inherit;box-sizing:border-box;pointer-events:none;z-index:3}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>:is(.page-controls,#phaseMasterAssignment),:is(#objectLayerPanel,.workspace-theme-panels) .property-group:has(>#toggleLayers,>#toggleInspector),#fieldGuideEditor .guide-editor-properties,#fieldGuideEditor .guide-property-frame):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame)>:is(.phase-heading-row,.accordion-toggle,.panel-view-header,.guide-properties-title,.guide-section-toggle,.guide-section-heading),body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>:is(.page-controls,#phaseMasterAssignment),:is(#objectLayerPanel,.workspace-theme-panels) .property-group:has(>#toggleLayers,>#toggleInspector),#fieldGuideEditor .guide-editor-properties,#fieldGuideEditor .guide-property-frame):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame)>:is(.phase-heading-row,.accordion-toggle,.panel-view-header,.guide-properties-title,.guide-section-toggle,.guide-section-heading):is(:hover,:focus-visible,:active,.phone-control-pressed){border-color:transparent!important;border-radius:var(--panel-corner-radius) var(--panel-corner-radius) 0 0!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>:is(.page-controls,#phaseMasterAssignment),:is(#objectLayerPanel,.workspace-theme-panels) .property-group:has(>#toggleLayers,>#toggleInspector),#fieldGuideEditor .guide-editor-properties,#fieldGuideEditor .guide-property-frame):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame)>:is(.phase-heading-row:has(>[aria-expanded="true"],>.master-list-heading),.accordion-toggle[aria-expanded="true"],.panel-view-header[data-expanded="true"],.guide-properties-title[aria-expanded="true"],.guide-section-toggle[aria-expanded="true"],.guide-section-heading:has(>.guide-section-toggle[aria-expanded="true"])){border-bottom-color:var(--workspace-frame)!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>:is(.page-controls,#phaseMasterAssignment),:is(#objectLayerPanel,.workspace-theme-panels) .property-group:has(>#toggleLayers,>#toggleInspector),#fieldGuideEditor .guide-editor-properties,#fieldGuideEditor .guide-property-frame):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame):is(:has(>.phase-heading-row>[aria-expanded="false"]),:has(>.accordion-toggle[aria-expanded="false"]),:has(>.guide-section-toggle[aria-expanded="false"]),:has(>.guide-section-heading>.guide-section-toggle[aria-expanded="false"]),:has(>.guide-properties-title[aria-expanded="false"]),[data-panel-expanded="false"])>:is(.phase-heading-row,.accordion-toggle,.panel-view-header,.guide-properties-title,.guide-section-toggle,.guide-section-heading){border-radius:var(--panel-corner-radius)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>.panel-frame-content,:is(#objectLayerPanel,.workspace-theme-panels) .panel-frame-object,#fieldGuideEditor .panel-frame-field):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame){position:var(--workspace-card-position,relative)!important;border-radius:var(--panel-corner-radius)!important;box-shadow:none!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>.panel-frame-content,:is(#objectLayerPanel,.workspace-theme-panels) .panel-frame-object,#fieldGuideEditor .panel-frame-field):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame)::after{content:"";position:absolute;inset:0;border:1px solid var(--workspace-frame);border-radius:inherit;box-sizing:border-box;pointer-events:none;z-index:3}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>.panel-frame-content,:is(#objectLayerPanel,.workspace-theme-panels) .panel-frame-object,#fieldGuideEditor .panel-frame-field):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame)>:is(.phase-heading-row,.accordion-toggle,.panel-view-header,.guide-properties-title,.guide-section-toggle,.guide-section-heading),body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>.panel-frame-content,:is(#objectLayerPanel,.workspace-theme-panels) .panel-frame-object,#fieldGuideEditor .panel-frame-field):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame)>:is(.phase-heading-row,.accordion-toggle,.panel-view-header,.guide-properties-title,.guide-section-toggle,.guide-section-heading):is(:hover,:focus-visible,:active,.phone-control-pressed){border-color:transparent!important;border-radius:var(--panel-corner-radius) var(--panel-corner-radius) 0 0!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>.panel-frame-content,:is(#objectLayerPanel,.workspace-theme-panels) .panel-frame-object,#fieldGuideEditor .panel-frame-field):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame)>:is(.phase-heading-row:has(>[aria-expanded="true"],>.master-list-heading),.accordion-toggle[aria-expanded="true"],.panel-view-header[data-expanded="true"],.guide-properties-title[aria-expanded="true"],.guide-section-toggle[aria-expanded="true"],.guide-section-heading:has(>.guide-section-toggle[aria-expanded="true"])){border-bottom-color:var(--workspace-frame)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel.content-panel>.panel-frame-content,:is(#objectLayerPanel,.workspace-theme-panels) .panel-frame-object,#fieldGuideEditor .panel-frame-field):is(.page-controls,.content-properties,.property-group,.guide-editor-properties,.guide-property-frame):is(:has(>.phase-heading-row>[aria-expanded="false"]),:has(>.accordion-toggle[aria-expanded="false"]),:has(>.guide-section-toggle[aria-expanded="false"]),:has(>.guide-section-heading>.guide-section-toggle[aria-expanded="false"]),:has(>.guide-properties-title[aria-expanded="false"]),[data-panel-expanded="false"])>:is(.phase-heading-row,.accordion-toggle,.panel-view-header,.guide-properties-title,.guide-section-toggle,.guide-section-heading){border-radius:var(--panel-corner-radius)!important}
 body.workspace-background-active .app.workspace-background-active #contentPanel.content-panel>.page-controls>.phase-heading-row>#toggleBattlePages{border-bottom:0!important}
 
 /* Field mode shares the workspace skin; only headings use a quiet teal accent. */
-body.phase-master-editing .app.workspace-background-active{--workspace-title-ink:#f0f8fc;--workspace-title-frame:#b9dff555;--workspace-title-bg:rgba(29,50,67,.65)}
+body.phase-master-editing .app.workspace-background-active{--workspace-title-ink:#f0f8fc;--workspace-title-frame:#b9dff555;--workspace-title-bg:rgba(40,90,118,.65)}
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor{background:transparent!important;color:var(--workspace-content-ink)}
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor .guide-editor-properties{background:var(--workspace-inner-overlay,transparent)!important;border:0!important}
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor :is(.guide-properties-body,.guide-property-frame,.guide-section-body,#layoutPropertiesPanel,#masterGroupSettings){background:transparent!important;color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important}
@@ -2709,7 +2707,7 @@ body.phase-master-editing .app.workspace-background-active #fieldGuideEditor .gu
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor .guide-section-heading:has(>.guide-section-toggle:focus-visible){--workspace-heading-overlay:var(--workspace-control-hover)}
 
 /* All field sections share the same heading DOM and dimensions. */
-#fieldGuideEditor .guide-section-heading{margin:0;padding:0;font:inherit}
+#fieldGuideEditor .guide-section-heading{position:relative;margin:0;padding:0;font:inherit}
 body.phase-master-editing .app.workspace-background-active #phaseMasterListPanel .master-list-heading{height:100%;min-height:0}
 
 /* Transparent layout borders must not inset the visible shared outline. */
@@ -2751,7 +2749,6 @@ body.workspace-background-active .app.workspace-background-active :is(#undo,#red
 
 /* Opaque menus retain dark text; only their interaction accent follows the image theme. */
 body.workspace-background-active [role="menu"]{--blue:var(--workspace-menu-hover);--press-bg:var(--workspace-menu-hover);--press-fg:var(--workspace-menu-ink);--menu-open-bg:var(--workspace-menu-hover);--menu-open-fg:var(--workspace-menu-ink);--menu-open-border:var(--workspace-menu-hover)}
-body.workspace-background-active :is([role="menu"],#headerActions)>button:enabled:not(.context-delete):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed,[aria-haspopup="menu"][aria-expanded="true"]){background:var(--workspace-menu-hover)!important;color:var(--workspace-menu-ink)!important;-webkit-text-fill-color:var(--workspace-menu-ink)!important;border-color:var(--workspace-menu-hover)!important;filter:none!important}
 
 /* Screen-only paper surround; exported paper and artwork retain their own colors. */
 body.workspace-background-active .app.workspace-background-active #pngPreview[data-output-mode=print] .png-preview-surface.print-paper-active{background:transparent!important;background-image:none!important}
@@ -2803,3 +2800,16 @@ body.workspace-background-active{--property-active-bg:var(--workspace-control-ho
 .drive-account-status{display:flex;align-items:center;gap:10px;margin:12px 0}.drive-account-status>img{display:block;width:36px;height:36px;flex:none;object-fit:cover;border-radius:50%}.drive-account-status>img[hidden]{display:none}.drive-account-status>p{margin:0;min-width:0}
 
 .usage-scene-guide .help-contents>.context-separator{margin:12px 0;background:#d0d4da}.usage-scene-guide .usage-contents-group>.help-contents-title{margin-bottom:4px;font-weight:700}
+
+/* Popup drawing is shared; spacing variants and the help index retain their roles. */
+.menu-surface{--menu-separator-color:#c7c7c7}
+.menu-surface>.menu-separator{height:1px;margin:4px 2px;background:var(--menu-separator-color)}
+.menu-surface>.phone-display-menu-separator{margin:6px 4px}
+.menu-surface>.phone-menu-close-separator{margin:4px 0}
+
+/* All popup actions use one feedback rule; geometry and checked indicators remain role-specific. */
+.menu-surface{--menu-feedback-bg:var(--blue);--menu-feedback-fg:#fff;--press-bg:var(--menu-feedback-bg);--press-fg:var(--menu-feedback-fg)}
+[role="menu"].menu-surface>.menu-action:enabled:not(.context-delete):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed,[aria-haspopup="menu"][aria-expanded="true"]){background:var(--menu-feedback-bg)!important;color:var(--menu-feedback-fg)!important;-webkit-text-fill-color:var(--menu-feedback-fg)!important;outline:none;filter:none}
+body.workspace-background-active .menu-surface{--menu-feedback-bg:var(--workspace-menu-hover);--menu-feedback-fg:var(--workspace-menu-ink)}
+[role="menu"].menu-surface>.context-delete{--press-bg:#feecec;--press-fg:#b42318}
+[role="menu"].menu-surface>.context-delete:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){background:#feecec!important;color:#b42318!important;-webkit-text-fill-color:#b42318!important}

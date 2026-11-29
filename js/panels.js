@@ -1,10 +1,12 @@
 // ===== js/canvas/number-input-commit.js =====
 (()=>{
- const states=new WeakMap();let applying=false;
+ const states=new WeakMap(),pointerSpins=new Map();let applying=false;
  const spinSelector='.coordinate-control input[type="number"],#printWidth,.print-page-fields fieldset label>input[type="number"]';
  const isSpin=node=>node?.matches?.(spinSelector);
  function state(spin){if(!states.has(spin))states.set(spin,{saved:spin.value,dirty:false,stepping:false});return states.get(spin)}
  function restore(spin){const current=state(spin);spin.value=current.saved;current.dirty=false}
+ function releasePointer(id){const spin=pointerSpins.get(id);if(!spin)return;pointerSpins.delete(id);for(const owner of pointerSpins.values())if(owner===spin)return;states.get(spin).stepping=false}
+ function releasePointers(){for(const id of pointerSpins.keys())releasePointer(id)}
  function commit(spin){
   const current=state(spin);if(!current.dirty)return;
   if(!spin.value.trim()||!Number.isFinite(Number(spin.value))){restore(spin);return}
@@ -19,11 +21,13 @@
  }
  document.addEventListener('focusin',event=>{if(isSpin(event.target)){const current=state(event.target);current.saved=event.target.value;current.dirty=false}},true);
  document.addEventListener('pointerdown',event=>{
+  releasePointer(event.pointerId);
   if(!isSpin(event.target))return;
   const spin=event.target,current=state(spin),rect=spin.getBoundingClientRect();
-  current.stepping=event.clientX>=rect.right-20;
+  if(event.clientX>=rect.right-20){current.stepping=true;pointerSpins.set(event.pointerId,spin)}
  },true);
- document.addEventListener('pointerup',()=>{document.querySelectorAll(spinSelector).forEach(spin=>state(spin).stepping=false)},true);
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(type,event=>releasePointer(event.pointerId),true);
+ window.addEventListener('blur',releasePointers);
  document.addEventListener('input',event=>{
   if(applying||!isSpin(event.target))return;
   // Hidden desktop fields also receive programmatic updates from phone controls.
@@ -86,23 +90,17 @@
 // ===== js/mobile/phone-number-step.js =====
 (()=>{
  const selector='.coordinate-control input[type="number"],.output-phase-gap';
- function sync(){
-  document.querySelectorAll(selector).forEach(spin=>{
+ function sync(root=document){
+  const inputs=root instanceof Element&&root.matches(selector)?[root]:[...root.querySelectorAll(selector)];
+  inputs.forEach(spin=>{
    let group=spin.parentElement.querySelector('.phone-number-step-buttons');
    if(!group){
-    group=document.createElement('span');group.className='phone-number-step-buttons';
-    const label=spin.getAttribute('aria-label')||'数値';
-    for(const [symbol,key,description] of [['−','ArrowDown','減らす'],['＋','ArrowUp','増やす']]){
-     const button=document.createElement('button');button.type='button';button.className='btn';button.textContent=symbol;
-     button.setAttribute('aria-label',label+'を'+description);button.title=label+'を'+description;
-     button.onpointerdown=event=>event.preventDefault();
-     button.onclick=()=>{if(spin.disabled)return;if(spin.matches('.output-phase-gap')){if(key==='ArrowUp')spin.stepUp();else spin.stepDown();spin.dispatchEvent(new Event('input',{bubbles:true}));spin.dispatchEvent(new Event('change',{bubbles:true}));sync()}else spin.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}))};
-     group.appendChild(button);
-    }
+    const control=createNumberStepButtons({label:spin.getAttribute('aria-label')||'数値',keepFocus:true,onStep(direction){if(spin.disabled)return;if(spin.matches('.output-phase-gap')){if(direction>0)spin.stepUp();else spin.stepDown();spin.dispatchEvent(new Event('input',{bubbles:true}));spin.dispatchEvent(new Event('change',{bubbles:true}))}else spin.dispatchEvent(new KeyboardEvent('keydown',{key:direction>0?'ArrowUp':'ArrowDown',bubbles:true,cancelable:true}))}});group=control.element;
+    if(spin.matches('.output-phase-gap'))spin.addEventListener('input',()=>sync(spin));
     if(spin.matches('.output-phase-gap'))spin.parentElement.append(group);else spin.after(group);
    }
    if(spin.matches('.output-phase-gap')){let value=spin.parentElement.querySelector('.output-phase-gap-value');if(!value){value=document.createElement('output');value.className='output-phase-gap-value';value.htmlFor=spin.id;spin.before(value)}if(value.textContent!==spin.value)value.textContent=spin.value}
-   group.querySelectorAll('button').forEach(button=>{if(button.disabled!==spin.disabled)button.disabled=spin.disabled});
+   group._numberStepControl.syncDisabled(spin.disabled);
   });
  }
  sync();
@@ -111,18 +109,20 @@
  let previousSelection=selectionKey(),inspectorCache=null;
  renderInspector=function(){
   const host=document.getElementById('inspector'),items=current().filter(o=>selectedIds.includes(o.id)),viewKey=JSON.stringify([selected,selectedIds,items,boardReadOnly,phaseComparisonActive(),data.activePhaseGroup,!!window.Bolxiv?.pngPreview?.active,individualGroupSelectionActive(),stage.clientWidth,stage.clientHeight]);
-  if(document.getElementById('userPresetManager')?.hidden!==false&&!individualGroupSelectionActive()&&inspectorCache?.owner===data&&inspectorCache.page===current()&&inspectorCache.key===viewKey&&items.every((o,i)=>inspectorCache.items[i]===o)&&!host.contains(document.activeElement)&&host.innerHTML===inspectorCache.html&&inspectorCache.inputs.every(({node,value,checked})=>node.value===value&&node.checked===checked)){sync();return}
+  if(document.getElementById('userPresetManager')?.hidden!==false&&!individualGroupSelectionActive()&&inspectorCache?.owner===data&&inspectorCache.page===current()&&inspectorCache.key===viewKey&&items.every((o,i)=>inspectorCache.items[i]===o)&&!host.contains(document.activeElement)&&host.innerHTML===inspectorCache.html&&inspectorCache.inputs.every(({node,value,checked})=>node.value===value&&node.checked===checked)){sync(host);return}
   const key=selectionKey(),preserve=key===previousSelection,positions=[];
   if(preserve){for(let node=document.getElementById('inspector');node;node=node.parentElement)positions.push({node,top:node.scrollTop,left:node.scrollLeft})}
   const result=originalRenderInspector.apply(this,arguments);
-  sync();
+  sync(host);
   for(const position of positions){position.node.scrollTop=position.top;position.node.scrollLeft=position.left}
   previousSelection=key;
   inspectorCache={owner:data,page:current(),key:viewKey,items,html:host.innerHTML,inputs:[...host.querySelectorAll('input,select,textarea')].map(node=>({node,value:node.value,checked:node.checked}))};
   return result;
  };
  new MutationObserver(records=>{
-  if(records.some(record=>record.type==='childList'||record.target.matches?.(selector)))sync();
+  const ownerSelector='#inspector,#layoutPropertiesPanel,#fieldGuideEditor,.png-preview-settings,.coordinate-control',roots=new Set();
+  for(const record of records){if(record.type==='attributes'){if(record.target.matches(selector))roots.add(record.target)}else{const owned=record.target instanceof Element&&!!record.target.closest(ownerSelector);for(const node of record.addedNodes)if(node instanceof HTMLElement&&node.isConnected&&(owned||node.matches(ownerSelector)))roots.add(node)}}
+  for(const root of roots)sync(root);
  }).observe(document.querySelector('.layout'),{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
 })();
 
@@ -329,9 +329,7 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
   updateContentSplit();
  }
  function togglePhasePanel(){if(active){phasePanelOpen=!phasePanelOpen;rememberViewSetting('desktopContentPhaseExpanded',phasePanelOpen);syncPhaseHeading()}}
- phaseTitle.onclick=togglePhasePanel;phaseCollapse.onclick=togglePhasePanel;
- phaseHeading.addEventListener('click',event=>{if(!event.target.closest('button'))togglePhasePanel()});
- phaseSwitch.onclick=()=>{if(!active)return;selectedPhaseTool=selectedPhaseTool==='phase'?'memo':'phase';rememberViewSetting('desktopPhasePanelTab',selectedPhaseTool);syncPhaseHeading()};
+ bindPanelHeadingActions({surface:phaseHeading,title:phaseTitle,collapse:phaseCollapse,change:phaseSwitch,propertyClicks:true,onToggle:togglePhasePanel,canSwitch:()=>active,onSwitch:()=>{selectedPhaseTool=selectedPhaseTool==='phase'?'memo':'phase';rememberViewSetting('desktopPhasePanelTab',selectedPhaseTool);syncPhaseHeading()}});
 
  let twoColumns=viewSettings.desktopToolsTwoColumns===true;
  const columnsButton=document.createElement('button');columnsButton.type='button';columnsButton.className='desktop-columns-toggle';columnsButton.setAttribute('aria-controls',rail.id='desktopPhaseSidebar');list.append(columnsButton);
@@ -507,14 +505,13 @@ function createPanelView({heading,onSwitch,onToggle=()=>heading.click(),group:pa
  const header=createPanelHeader({barClass:'phone-object-tabs panel-view-header',titleClass:'phone-object-tabs-title',switchClass:'phone-list-property-change',collapseClass:'phone-object-collapse'}),{bar,title,change,collapse}=header;
  const controls=heading.getAttribute('aria-controls'),body=panelBody||document.getElementById(controls),scrollBody=scrollNode||body;if(body){group.classList.add('panel-view-frame');body.classList.add('panel-view-body');scrollBody.dataset.panelScroll='true'}if(controls){collapse.setAttribute('aria-controls',controls);title.setAttribute('aria-controls',controls)}group.prepend(bar);
  let disposed=false,collapsible=true;
- const toggle=()=>{if(!disposed&&collapsible&&!collapse.disabled)onToggle()},switchView=()=>{if(!disposed&&!change.disabled)onSwitch?.()},clickTitle=event=>{if(!event.target.closest('button'))toggle()},keyTitle=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();toggle()}};
- collapse.addEventListener('click',toggle);change.addEventListener('click',switchView);bar.addEventListener('click',clickTitle);title.setAttribute('role','button');title.tabIndex=0;title.addEventListener('keydown',keyTitle);
+ const actions=bindPanelHeadingActions({surface:bar,title,collapse,change,onToggle:()=>onToggle(),onSwitch:()=>onSwitch?.(),canToggle:()=>!disposed&&collapsible&&!collapse.disabled,canSwitch:()=>!disposed&&!change.disabled});title.setAttribute('role','button');title.tabIndex=0;
  return {group,bar,title,change,collapse,heading,
  update({markup,label,nextLabel,expanded=heading.getAttribute('aria-expanded')==='true',disabled=false,collapsible:canCollapse=true,switchable=true}){if(disposed)return;collapsible=canCollapse;change.hidden=!switchable;bar.dataset.collapsible=String(collapsible);collapse.hidden=!collapsible;if(collapsible)title.setAttribute('role','button');else title.removeAttribute('role');updatePanelHeader(header,{markup,label,nextLabel,expanded,collapsible});title.title=heading.textContent.trim();change.disabled=collapse.disabled=disabled;title.tabIndex=disabled||!collapsible?-1:0;title.setAttribute('aria-disabled',String(disabled));bar.dataset.expanded=String(expanded);group.dataset.panelExpanded=String(expanded);},
  setExpanded(open){if(!disposed&&!collapse.disabled&&heading.getAttribute('aria-expanded')!==String(!!open)){onToggle()}},
  captureScroll(){return scrollBody?{left:scrollBody.scrollLeft,top:scrollBody.scrollTop}:null},
  capture(){return {expanded:bar.dataset.expanded==='true',disabled:collapse.disabled}},
- dispose(){if(disposed)return;disposed=true;collapse.removeEventListener('click',toggle);change.removeEventListener('click',switchView);bar.removeEventListener('click',clickTitle);title.removeEventListener('keydown',keyTitle);bar.remove();if(!group.querySelector(':scope>.panel-view-header')){group.classList.remove('panel-view-frame');delete group.dataset.panelExpanded;body?.classList.remove('panel-view-body');if(scrollBody)delete scrollBody.dataset.panelScroll}}
+ dispose(){if(disposed)return;disposed=true;actions.dispose();bar.remove();if(!group.querySelector(':scope>.panel-view-header')){group.classList.remove('panel-view-frame');delete group.dataset.panelExpanded;body?.classList.remove('panel-view-body');if(scrollBody)delete scrollBody.dataset.panelScroll}}
  };
 }
 // Compatibility adapter while the existing callers migrate in small units.
@@ -554,9 +551,7 @@ function createPhoneListPropertyBar(options){return createPanelView(options)}
  });
  let expanded=viewSettings.phonePhaseSectionExpanded!==false;
  const collapse=document.createElement('button');collapse.type='button';collapse.id='phonePhaseSectionToggle';collapse.setAttribute('aria-controls',body.id+' '+memo.id);tabs.append(collapse);
- collapse.onclick=()=>{expanded=!expanded;rememberViewSetting('phonePhaseSectionExpanded',expanded);sync()};
- tabs.addEventListener('click',event=>{if(event.target.closest('button'))return;collapse.click()});
- title.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();collapse.click()}});
+ bindPanelHeadingActions({surface:tabs,title,collapse,propertyClicks:true,onToggle:()=>{expanded=!expanded;rememberViewSetting('phonePhaseSectionExpanded',expanded);sync()}});
  const handle=document.getElementById('phasePropertyResize'),list=host.querySelector('.page-controls'),phaseButton=document.getElementById('toggleBattlePages');let gesture=null,ownsResize=false,resizedHeight=null;
  function canResize(){return !host.classList.contains('phone-phase-list-tabbed')&&mobile.matches&&!boardReadOnly&&expanded&&phaseButton.getAttribute('aria-expanded')==='true'}
  function resizeList(height){const available=list.getBoundingClientRect().height+(document.getElementById(data.activePhaseGroup?'phaseMasterGroupProperties':'phaseMasterAssignment')||shared).getBoundingClientRect().height;const next=Math.max(72,Math.min(available-120,height));resizedHeight=next;list.style.setProperty('flex','0 1 '+next+'px','important');ownsResize=true}
