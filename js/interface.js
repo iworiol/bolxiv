@@ -200,10 +200,10 @@ function placeBuiltinFieldMarkers(cx,cy){
  const button=document.getElementById('editModeToggle'),disabledForView=new Set();
  function syncControls(){
   if(!boardReadOnly&&!window.Bolxiv?.pngPreview?.active){
-   const guides=!!window.Bolxiv?.fieldGuideEditor?.active,group=!!data.activePhaseGroup,palette='.left .tool,.left .icon-choice',groupTargets=palette+',#builtinFieldMarkers,#objectList button,#objectList input,#inspector input,#inspector select,#inspector button,#inspector textarea,#layoutPropertiesPanel input,#layoutPropertiesPanel select,#layoutPropertiesPanel textarea,#layoutPropertiesPanel button';
-   const blocked=node=>(guides&&node.matches(palette))||(group&&node.matches(groupTargets)&&!node.closest('#phaseGroupProperties'));
+   const guides=!!window.Bolxiv?.fieldGuideEditor?.active,sequence=!!window.Bolxiv?.motion?.active,group=!!data.activePhaseGroup,palette=materialPlacementTargets,groupTargets=palette+',#builtinFieldMarkers,#objectList button,#objectList input,#inspector input,#inspector select,#inspector button,#inspector textarea,#layoutPropertiesPanel input,#layoutPropertiesPanel select,#layoutPropertiesPanel textarea,#layoutPropertiesPanel button';
+   const blocked=node=>((guides||sequence)&&node.matches(palette))||(group&&node.matches(groupTargets)&&!node.closest('#phaseGroupProperties'));
    for(const node of disabledForView)if(!blocked(node)){node.disabled=false;disabledForView.delete(node)}
-   if(guides||group)for(const node of document.querySelectorAll(group?groupTargets:palette)){if(blocked(node)&&!node.disabled){node.disabled=true;disabledForView.add(node)}}
+   if(guides||sequence||group)for(const node of document.querySelectorAll(group?groupTargets:palette)){if(blocked(node)&&!node.disabled){node.disabled=true;disabledForView.add(node)}}
    return;
   }
   for(const node of document.querySelectorAll(readOnlyEditTargets+',#objectList button,#inspector input,#inspector select,#inspector button')){
@@ -215,6 +215,7 @@ function placeBuiltinFieldMarkers(cx,cy){
  const observer=new MutationObserver(syncControls);observer.observe(document.querySelector('.app'),{subtree:true,childList:true,attributes:true,attributeFilter:['disabled']});
  function update(){document.body.classList.toggle('board-read-only',boardReadOnly);updateModeStatus();syncControls()}
  document.addEventListener('board-view-mode-changed',update);
+ document.addEventListener('sequence-mode-changed',syncControls);
 
  const menu=document.createElement('div');menu.id='modeSwitchMenu';menu.className='mode-switch-menu';setMenuOpen(menu,false);menu.setAttribute('role','menu');menu.setAttribute('aria-label','モード切替');document.body.append(menu);
  button.removeAttribute('aria-pressed');button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-controls',menu.id);button.setAttribute('aria-expanded','false');
@@ -640,7 +641,7 @@ function confirmPhoneLayerDeletion(id,individual=false){
   ],
   [
     "help-object-selection",
-    "チェックで複数選択、「…」のタップでメニュー。つかみマーク・番号、または「…」の長押しから並べ替えます。"
+    "チェックで複数選択、「…」のタップでメニュー。番号・つかみマーク・「…」を長押しし、リスト内では並べ替え、キャンバス上では位置を変更します。"
   ],
   [
     "help-object-visibility",

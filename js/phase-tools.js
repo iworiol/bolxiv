@@ -495,7 +495,7 @@
 ;
 // ===== js/canvas/touch-list-reorder.js =====
 (()=>{
- function bindTouchListReorder({id,rowSelector,handleSelector,writeTransfer,scrollElement=null,canStart=()=>true,scrollBeforeHold=true,dropOnList=false,dropBelowList=false}){
+ function bindTouchListReorder({id,rowSelector,handleSelector,writeTransfer,scrollElement=null,canStart=()=>true,scrollBeforeHold=true,dropOnList=false,dropBelowList=false,externalDrop=null}){
   const list=document.getElementById(id);if(!list)return;if(list._touchReorderBound)return list._touchReorderDispose;list._touchReorderBound=true;let gesture=null,consumeClick=false,lastPress=null,nativeImage=null,disposed=false;const listeners=[];const listen=(node,type,handler,options)=>{node.addEventListener(type,handler,options);listeners.push(()=>node.removeEventListener(type,handler,options))};
   function clearNativeImage(){nativeImage?.remove();nativeImage=null;}listen(list,'dragend',clearNativeImage);listen(list,'drop',clearNativeImage);
   const rows=()=>[...list.querySelectorAll(rowSelector)],scrollHost=()=>scrollElement?.()||list;
@@ -505,10 +505,10 @@
     sources.forEach((source,index)=>{const copy=copies[index],style=getComputedStyle(source);for(const property of style)copy.style.setProperty(property,style.getPropertyValue(property));copy.removeAttribute('id');copy.removeAttribute('autofocus');copy.removeAttribute('draggable');copy.style.setProperty('pointer-events','none','important')});
     const bounds=next.row.getBoundingClientRect();ghost.setAttribute('aria-hidden','true');ghost.dataset.listDragGhost='true';ghost.inert=true;
     Object.assign(ghost.style,{position:'fixed',margin:'0',width:bounds.width+'px',height:bounds.height+'px',minWidth:'0',maxWidth:'calc(100vw - 16px)',opacity:'.8',zIndex:'100100',transform:'translateY(-100%)',boxShadow:'0 3px 10px #0003',transition:'none'});
-    document.body.append(ghost);next.ghost=ghost;
+    document.body.append(ghost);next.ghost=ghost;next.ghostDisplay=getComputedStyle(ghost).display;
    }
    next.ghost.style.left=(next.sourceLeft+x-next.x)+'px';
-   next.ghost.style.top=Math.max(next.ghost.getBoundingClientRect().height+8,next.sourceTop+next.sourceHeight/2+y-next.y)+'px';
+   next.ghost.style.top=Math.max(next.sourceHeight+8,next.sourceTop+next.sourceHeight/2+y-next.y)+'px';
   }
   listen(list,'pointerdown',event=>{const row=event.target.closest(rowSelector);if(row)lastPress={row,x:event.clientX,y:event.clientY}},true);
   listen(list,'dragstart',event=>{
@@ -516,13 +516,20 @@
    const row=event.target.closest(rowSelector);if(!row||!event.dataTransfer)return;
    const bounds=row.getBoundingClientRect(),press=lastPress?.row===row?lastPress:{x:event.clientX,y:event.clientY};let image=row;if(list._createNativeDragImage){clearNativeImage();image=list._createNativeDragImage(row);if(!image){event.preventDefault();notify('プリセットのプレビューを準備中です。少し待ってからもう一度ドラッグしてください。');return;}image.dataset.nativeListDragImage='true';image.setAttribute('aria-hidden','true');image.style.cssText='position:fixed;left:-10000px;top:0;pointer-events:none;width:'+bounds.width+'px;height:'+bounds.height+'px;';document.body.append(image);nativeImage=image;}event.dataTransfer.setDragImage(image,press.x-bounds.left,bounds.height+press.y-bounds.top-bounds.height/2);
   },true);
-  function updateDragTarget(next,x,y){const bounds=scrollHost().getBoundingClientRect();
-   const hit=document.elementFromPoint(x,y),below=dropBelowList&&y>=bounds.bottom-8&&y<=bounds.bottom+20&&x>=bounds.left&&x<=bounds.right;const target=hit?.closest(rowSelector)||(dropOnList&&(hit===list||below)?list:null);
+  function updateDragTarget(next,x,y){const bounds=scrollHost().getBoundingClientRect(),canvas=next.external?.element,point=canvas?touchPlacementPoint(x,y):{x,y},canvasHit=canvas?document.elementFromPoint(point.x,point.y):null,onCanvas=!!canvasHit&&canvas.contains(canvasHit),hit=onCanvas?canvasHit:document.elementFromPoint(x,y);next.canvasPoint=point;
+   if(next.onCanvas&&!onCanvas)canvas.dispatchEvent(new DragEvent('dragleave',{bubbles:true,cancelable:true,dataTransfer:next.transfer,clientX:point.x,clientY:point.y,relatedTarget:hit}));
+   if(onCanvas){
+    for(const row of list.querySelectorAll('.drag-over,.drop-before,.drop-after'))clearListDropState(row);
+    const accepted=!hit.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:next.transfer,clientX:point.x,clientY:point.y}));next.target=accepted?hit:null;next.onCanvas=accepted;
+    next.ghost?.style.setProperty('display',accepted?'none':next.ghostDisplay,'important');return;
+   }
+   next.onCanvas=false;next.ghost?.style.setProperty('display',next.ghostDisplay,'important');
+   const below=dropBelowList&&y>=bounds.bottom-8&&y<=bounds.bottom+20&&x>=bounds.left&&x<=bounds.right,target=hit?.closest(rowSelector)||(dropOnList&&(hit===list||below)?list:null);
    for(const row of list.querySelectorAll('.drag-over,.drop-before,.drop-after'))if(row!==target)clearListDropState(row);next.target=target&&list.contains(target)&&target!==next.row?target:null;
    if(next.target)next.target.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:next.transfer,clientX:x,clientY:y}));
   }
-  function scrollDrag(next){next.scrollFrame=null;if(gesture!==next)return;if(next.board!==data||next.phase!==current()||boardReadOnly||phaseComparisonActive()||!next.row.isConnected){clear();return}const scroller=scrollHost(),bounds=scroller.getBoundingClientRect(),x=next.lastX,y=next.lastY,before=scroller.scrollTop;if(x>=bounds.left&&x<=bounds.right){if(y<bounds.top+24)scroller.scrollTop-=12;else if(y>bounds.bottom-24)scroller.scrollTop+=12}if(scroller.scrollTop!==before)updateDragTarget(next,x,y);next.scrollFrame=requestAnimationFrame(()=>scrollDrag(next))}
-  function clear(){clearNativeImage();if(!gesture)return;const previous=gesture;gesture=null;clearTimeout(previous.timer);cancelAnimationFrame(previous.scrollFrame);previous.ghost?.remove();previous.row.draggable=previous.draggable;if(previous.row.classList.contains('dragging'))previous.row.classList.remove('dragging');if(list.classList.contains('phase-drop-at-end'))list.classList.remove('phase-drop-at-end');for(const row of list.querySelectorAll('.drag-over,.drop-before,.drop-after'))if(row.matches(rowSelector))clearListDropState(row);if(list.hasPointerCapture(previous.id))list.releasePointerCapture(previous.id)}
+  function scrollDrag(next){next.scrollFrame=null;if(gesture!==next||next.onCanvas)return;if(next.board!==data||next.phase!==current()||boardReadOnly||phaseComparisonActive()||!next.row.isConnected){clear();return}const scroller=scrollHost(),bounds=scroller.getBoundingClientRect(),x=next.lastX,y=next.lastY,before=scroller.scrollTop;if(x>=bounds.left&&x<=bounds.right){if(y<bounds.top+24)scroller.scrollTop-=12;else if(y>bounds.bottom-24)scroller.scrollTop+=12}if(scroller.scrollTop!==before)updateDragTarget(next,x,y);next.scrollFrame=requestAnimationFrame(()=>scrollDrag(next))}
+  function clear(){clearNativeImage();if(!gesture)return;const previous=gesture;gesture=null;clearTimeout(previous.timer);cancelAnimationFrame(previous.scrollFrame);previous.external?.cancel();previous.ghost?.remove();previous.row.draggable=previous.draggable;if(previous.row.classList.contains('dragging'))previous.row.classList.remove('dragging');if(list.classList.contains('phase-drop-at-end'))list.classList.remove('phase-drop-at-end');for(const row of list.querySelectorAll('.drag-over,.drop-before,.drop-after'))if(row.matches(rowSelector))clearListDropState(row);if(list.hasPointerCapture(previous.id))list.releasePointerCapture(previous.id)}
   listen(list,'pointerdown',event=>{
    if(event.pointerType!=='touch'||!event.target.closest(handleSelector)||boardReadOnly||phaseComparisonActive()||!canStart())return;
    clear();const row=event.target.closest(rowSelector);if(!row||event.target.closest('[data-cancel-group-addition]'))return;event.preventDefault();event.stopImmediatePropagation();
@@ -530,7 +537,7 @@
    gesture={id:event.pointerId,row,menuButton:event.target.closest('.list-drag-grip')?null:event.target.closest('.phone-row-actions,.phase-group-menu-trigger,.object-group-disclosure,.preset-manager-menu'),armed:false,draggable:row.draggable,transfer,x:event.clientX,y:event.clientY,sourceLeft:row.getBoundingClientRect().left,sourceTop:row.getBoundingClientRect().top,sourceHeight:row.getBoundingClientRect().height,moved:false,target:null,board:data,phase:current()};row.draggable=false;list.setPointerCapture(event.pointerId);
    const next=gesture;next.timer=setTimeout(()=>{
     if(gesture!==next||!row.isConnected||next.board!==data||next.phase!==current()||boardReadOnly||phaseComparisonActive())return;
-    next.armed=true;consumeClick=true;row.classList.add('dragging');moveGhost(next,next.x,next.y);
+    next.armed=true;consumeClick=true;const adapter=externalDrop?.();if(adapter?.start(row))next.external=adapter;row.classList.add('dragging');moveGhost(next,next.x,next.y);
    },350);
   },true);
   listen(document,'pointermove',event=>{
@@ -548,7 +555,7 @@
    next.lastX=event.clientX;next.lastY=event.clientY;updateDragTarget(next,event.clientX,event.clientY);if(!next.scrollFrame)next.scrollFrame=requestAnimationFrame(()=>scrollDrag(next));
   },{passive:false});
   listen(document,'pointerup',event=>{
-   const next=gesture;if(!next||event.pointerId!==next.id)return;const tapMenu=next.menuButton&&!next.armed&&!next.moved&&next.board===data&&next.phase===current();const target=next.target,valid=next.moved&&next.board===data&&next.phase===current()&&!boardReadOnly&&!phaseComparisonActive();clear();
+   const next=gesture;if(!next||event.pointerId!==next.id)return;const tapMenu=next.menuButton&&!next.armed&&!next.moved&&next.board===data&&next.phase===current();if(next.armed&&next.moved)updateDragTarget(next,event.clientX,event.clientY);const target=next.target,valid=next.moved&&next.board===data&&next.phase===current()&&!boardReadOnly&&!phaseComparisonActive();if(valid&&next.onCanvas&&target?.isConnected){event.preventDefault();target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:next.transfer,clientX:next.canvasPoint.x,clientY:next.canvasPoint.y}));clear();return}clear();
    if(tapMenu&&next.menuButton.isConnected){event.preventDefault();consumeClick=true;next.menuButton.onclick?.(new MouseEvent('click',{cancelable:true}));return}
    if(valid&&target?.isConnected){event.preventDefault();target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:next.transfer,clientX:event.clientX,clientY:event.clientY}))}
   });
@@ -557,11 +564,13 @@
   listen(document,'click',event=>{if(!consumeClick)return;consumeClick=false;event.preventDefault();event.stopImmediatePropagation()},true);
   listen(list,'contextmenu',event=>{if(gesture&&(event.target.closest(handleSelector)||event.target.closest('.page-tab-edit,.page-tab-x,.object-delete,.object-toggle,.content-row-action,input[type=checkbox]'))){event.preventDefault();event.stopImmediatePropagation()}},true);
   for(const name of ['resize','blur'])listen(window,name,clear);
+  for(const name of ['board-view-mode-changed','menu-context-changing'])listen(document,name,clear);
+  listen(document,'visibilitychange',()=>{if(document.hidden)clear()});
   const dispose=()=>{if(disposed)return;disposed=true;clear();for(const remove of listeners)remove();list._touchReorderBound=false;delete list._touchReorderDispose};list._touchReorderDispose=dispose;return dispose;
  }
  window.bindTouchListReorder=bindTouchListReorder;
 
- bindTouchListReorder({id:'objectList',rowSelector:'.object-row',handleSelector:'.object-index,.object-group-disclosure,.phone-row-actions',dropOnList:true,dropBelowList:true,writeTransfer(transfer,row){transfer.setData(row.classList.contains('object-group-member')?'application/x-tactica-group-member':'application/x-tactica-layer',row.dataset.id);if(row.classList.contains('object-group-row'))transfer.setData('application/x-tactica-object-group','1')}});
+ bindTouchListReorder({id:'objectList',rowSelector:'.object-row',handleSelector:'.object-index,.object-group-disclosure,.phone-row-actions',dropOnList:true,dropBelowList:true,externalDrop:()=>window.Bolxiv?.listCanvasDrop,writeTransfer(transfer,row){transfer.setData(row.classList.contains('object-group-member')?'application/x-tactica-group-member':'application/x-tactica-layer',row.dataset.id);if(row.classList.contains('object-group-row'))transfer.setData('application/x-tactica-object-group','1')}});
  bindTouchListReorder({id:'pages',rowSelector:'.page-tab,.phase-group-heading',handleSelector:'.page-index,.phase-group-range,.phase-group-menu-trigger,.phone-row-actions',dropOnList:true,dropBelowList:true,writeTransfer(transfer,row,list){if(row.classList.contains('phase-group-heading'))transfer.setData('application/x-tactica-phase-group',row.dataset.groupId);else transfer.setData('application/x-tactica-page',String([...list.querySelectorAll('.page-tab')].indexOf(row)))}});
  bindTouchListReorder({id:'contentOptions',rowSelector:'.content-options-scroll>.content-option-row',handleSelector:'.content-option-index',scrollElement:()=>document.querySelector('#contentOptions .content-options-scroll'),canStart:()=>editingContentIndex<0,writeTransfer(transfer,row,list){transfer.setData('application/x-tactica-content',String([...list.querySelectorAll('.content-options-scroll>.content-option-row')].indexOf(row)))}});
  // Preserve the preset manager's existing immediate grip drag as an explicit policy.
