@@ -9,6 +9,7 @@ window.BolxivApplicationFiles = [
   "js/png-preview.js",
   "js/panels.js",
   "js/phase-tools.js",
+  "js/motion.js",
   "js/workspace-background.js",
   "js/drive-sync.js"
 ];

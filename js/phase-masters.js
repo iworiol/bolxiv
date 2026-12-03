@@ -161,7 +161,7 @@ window.Bolxiv.phaseMasters=(()=>{
   const tileSize={width:size.width/2,height:size.height/2};
   const items=[],shapes=[];
   for(const [tile,index] of indexes.entries()){
-   const left=(tile%2)*320,top=Math.floor(tile/2)*320,objects=clone(data.pages[index]),groups=new Map();
+   const left=(tile%2)*320,top=Math.floor(tile/2)*320,objects=cloneConnectedObjects(data.pages[index]),groups=new Map();
    for(const shape of guide.shapes){
     const copy={...shape,id:createObjectId(),x:left+shape.x/2,y:top+shape.y/2,width:shape.width/2,height:shape.height/2};
     if(shape.objectGroupId){
@@ -172,7 +172,7 @@ window.Bolxiv.phaseMasters=(()=>{
    }
    remapCopiedObjectGroups(objects);
    for(const object of objects){
-    object.id=createObjectId();object.x=left/6.4+object.x/2;object.y=top/6.4+object.y/2;
+    object.x=left/6.4+object.x/2;object.y=top/6.4+object.y/2;
     for(const key of ['width','height','fontSize','strokeWidth'])if(Number.isFinite(object[key]))object[key]/=2;
     items.push(object);
    }
@@ -327,7 +327,7 @@ window.Bolxiv.initializePhaseMasterUI=()=>{
   if(active&&focusedMaster&&document.activeElement===document.body)[...$('#phaseMasters').querySelectorAll('.page-tab')].find(row=>row.dataset.masterId===focusedMaster)?.focus({preventScroll:true});
  }
  window.addEventListener('keydown',event=>{
- if(event.key!=='F2'||event.repeat||event.ctrlKey||event.altKey||event.metaKey||!matchMedia('(min-width:851px)').matches||boardReadOnly||phaseComparisonActive()||window.Bolxiv.pngPreview?.active)return;
+ if(event.key!=='F2'||event.repeat||event.ctrlKey||event.altKey||event.metaKey||!matchMedia('(min-width:851px)').matches||boardReadOnly||phaseComparisonActive()||window.Bolxiv.pngPreview?.active||window.Bolxiv.motion?.active)return;
  const target=event.target;if(target.closest('#contentOptions,#contentSelect'))return;if(target.closest('input,textarea,select,[contenteditable="true"],[role="menu"]')||document.querySelector('dialog[open]:not(#fieldGuideEditor)'))return;
  let rename;
  if(pm.active){if(pm.selectedGroupId)rename=()=>renameInList(pm.selectedGroupId,false,true);else if(pm.selectedId!==pm.INITIAL)rename=()=>renameInList(pm.selectedId)}

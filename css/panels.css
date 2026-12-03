@@ -1012,7 +1012,7 @@ body,.app,.layout,.center,.stagewrap,.footer,.top,.battle,.left,.right,.boardbar
   z-index:2;
   overflow:visible;
 }
-.object-clip>#objects {
+.object-clip>:is(#objects,.motion-objects) {
   position:absolute;
   inset:0;
 }
@@ -3043,7 +3043,7 @@ dialog.confirm-dialog .btn:hover:not(:where(.phone-touch-mode *)):not(:disabled)
   padding-left:10px;
 }
 /* Rotation artwork must remain visible over the shared button theme. */
-:is(#objectControls,.guide-selection-controls) .handle.rotate,:is(#objectControls,.guide-selection-controls) .handle.rotate:is(:hover,:focus,:active,.phone-control-pressed){background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.center-follow-handle),:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.center-follow-handle):is(:hover,:focus,:active,.phone-control-pressed){background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
 
 .object-context-menu>button[hidden]{display:none!important}
 

@@ -1341,11 +1341,11 @@
 }
 @media(min-width:851px){
  .phone-phase-navigation{position:fixed;display:flex;align-items:center;justify-content:flex-end;gap:6px;height:28px;pointer-events:none;z-index:10019}
- .phone-phase-navigation[hidden],.phone-phase-navigation>button[hidden]{display:none}
- .phone-phase-navigation>button{display:grid;place-items:center;box-sizing:border-box;flex:none;width:28px;height:28px;padding:5px;border:1px solid #d0d4da;border-radius:6px;background:#eef2f7!important;color:#33445f!important;pointer-events:auto;cursor:pointer}
- .phone-phase-navigation>button:not(:disabled):hover{background:var(--blue)!important;color:#fff!important}
- .phone-phase-navigation>button:disabled{opacity:.4;}
- .phone-phase-navigation svg{width:16px;height:16px;pointer-events:none}
+ .phone-phase-navigation[hidden],:is(.phone-phase-navigation>button,.canvas-navigation-action)[hidden]{display:none}
+ :is(.phone-phase-navigation>button,.canvas-navigation-action){display:grid;place-items:center;box-sizing:border-box;flex:none;width:28px;height:28px;padding:5px;border:1px solid #d0d4da;border-radius:6px;background:#eef2f7!important;color:#33445f!important;pointer-events:auto;cursor:pointer}
+ :is(.phone-phase-navigation>button,.canvas-navigation-action):not(:disabled):hover{background:var(--blue)!important;color:#fff!important}
+ :is(.phone-phase-navigation>button,.canvas-navigation-action):disabled{opacity:.4;}
+ :is(.phone-phase-navigation svg,.canvas-navigation-action>svg){width:16px;height:16px;pointer-events:none}
 }
 @media(max-width:850px) {
   .phase-label-prefix {
@@ -1360,10 +1360,10 @@
     pointer-events:none;
     z-index:10019;
   }
-  .phone-phase-navigation[hidden],.phone-phase-navigation>button[hidden] {
+  .phone-phase-navigation[hidden],:is(.phone-phase-navigation>button,.canvas-navigation-action)[hidden] {
     display:none;
   }
-  .phone-phase-navigation>button {
+  :is(.phone-phase-navigation>button,.canvas-navigation-action) {
     display:grid;
     place-items:center;
     flex:none;
@@ -1379,10 +1379,10 @@
     touch-action:manipulation;
     -webkit-tap-highlight-color:transparent;
   }
-  .phone-phase-navigation>button:last-child {
+  :is(.phone-phase-navigation>button,.canvas-navigation-action):last-child {
     margin-left:auto;
   }
-  .phone-phase-navigation svg {
+  :is(.phone-phase-navigation svg,.canvas-navigation-action>svg) {
     width:16px;
     height:16px;
     pointer-events:none;
@@ -2247,9 +2247,9 @@ body:not(.board-read-only) .page-list-box>.page-tab-actions {
 :is(#objectControls,.guide-selection-controls) .handle{ -webkit-tap-highlight-color:transparent }
 :is(#objectControls,.guide-selection-controls) .handle:focus:not(:focus-visible){outline:none}
 :is(#objectControls,.guide-selection-controls) .handle:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
-:is(#objectControls,.guide-selection-controls) .handle:not(.rotate):not(.move-handle):is(:active,.phone-control-pressed){background:var(--blue)!important}
-:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.move-handle):is(:active,.phone-control-pressed){background:transparent!important;box-shadow:none!important}
-:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.move-handle):is(:active,.phone-control-pressed) svg path:last-child{stroke:var(--blue)!important}
+:is(#objectControls,.guide-selection-controls) .handle:not(.rotate):not(.move-handle):not(.center-follow-handle):is(:active,.phone-control-pressed){background:var(--blue)!important}
+:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.move-handle,.center-follow-handle):is(:active,.phone-control-pressed){background:transparent!important;box-shadow:none!important}
+:is(#objectControls,.guide-selection-controls) .handle:is(.rotate,.move-handle,.center-follow-handle):is(:active,.phone-control-pressed) svg path:last-child{stroke:var(--blue)!important}
 
 @media(max-width:850px){.app>.layout.phone-materials-open>.left #enemyPanel:not([hidden]):not(.hidden){display:grid!important}}
 
