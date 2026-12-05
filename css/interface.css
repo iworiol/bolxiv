@@ -173,32 +173,32 @@
 }
 
 /* ===== css/desktop-phase-list-appearance.css ===== */
-.app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab{
+.app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab{
   border-color:transparent!important;
   border-radius:6px;
   background:transparent!important;
   min-height:34px;
   margin:2px 0;
  }
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab.active{
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.active{
   background:#eaf3ff!important;
   border-left-color:var(--blue)!important;
  }
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab.active:not(.item-just-moved){
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.active:not(.item-just-moved){
   box-shadow:inset 2px 0 0 var(--blue)!important;
  }
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab:hover:not(:where(.phone-touch-mode *)){
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab:hover:not(:where(.phone-touch-mode *)){
   background:#f0f4fa!important;
  }
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab.active:hover:not(:where(.phone-touch-mode *)){
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.active:hover:not(:where(.phone-touch-mode *)){
   background:#dceaff!important;
  }
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab:hover:not(:where(.phone-touch-mode *)),
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab:hover:not(:where(.phone-touch-mode *)) *{
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab:hover:not(:where(.phone-touch-mode *)),
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab:hover:not(:where(.phone-touch-mode *)) *{
   color:#17212c!important;
   -webkit-text-fill-color:#17212c!important;
  }
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab:focus-visible{
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab:focus-visible{
   outline:2px solid var(--blue);
   outline-offset:-2px;
  }
@@ -253,11 +253,11 @@
   min-height:34px!important;
   max-height:34px!important;
  }
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab{
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab{
   box-sizing:border-box;
   min-height:34px!important;
  }
- .app .layout :is(#pages,#phaseMasters,#objectList){row-gap:4px!important}
+ .app .layout :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows){row-gap:4px!important}
  .app>.layout #contentOptions .content-option-row.active,
  .app>.layout #objectList .object-row.selected,#motionWorkspace .motion-object-list .list-row.selected{
   background:#eaf3ff!important;
@@ -302,7 +302,7 @@
   background:#dceaff!important;
   border-color:var(--blue)!important;
  }
- .app>.layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab:hover:not(:where(.phone-touch-mode *)) .page-tab-x:not(:hover),
+ .app>.layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab:hover:not(:where(.phone-touch-mode *)) .page-tab-x:not(:hover),
  .app>.layout #objectList .object-row:hover:not(:where(.phone-touch-mode *)) .object-delete:not(:hover){
   background:transparent!important;
   border-color:transparent!important;
@@ -310,7 +310,7 @@
   -webkit-text-fill-color:#17212c!important;
  }
  .app>.layout #objectList .object-delete:hover:not(:where(.phone-touch-mode *)),
- .app>.layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab .page-tab-x:hover:not(:where(.phone-touch-mode *)),
+ .app>.layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab .page-tab-x:hover:not(:where(.phone-touch-mode *)),
  .app>.layout #contentOptions .content-row-delete:hover:not(:where(.phone-touch-mode *)){
   background:#feecec!important;
   color:#b42318!important;
@@ -351,13 +351,13 @@
 
 /* ===== css/desktop-delete-button-emphasis.css ===== */
 @media(min-width:851px){
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab:not(:hover):not(:focus-within) .page-tab-x,
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab:not(:hover):not(:focus-within) .page-tab-x,
  .app .layout #contentOptions .content-option-row:not(:hover):not(:focus-within) .content-row-delete,
  .app .layout #objectList .object-row:not(:hover):not(:focus-within) .object-delete{
   color:#8b94a3!important;
   -webkit-text-fill-color:#8b94a3!important;
  }
- .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab:focus-within .page-tab-x:not(:hover),
+ .app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab:focus-within .page-tab-x:not(:hover),
  .app .layout #contentOptions .content-option-row:is(:hover,:focus-within) .content-row-delete:not(:hover),
  .app .layout #objectList .object-row:focus-within .object-delete:not(:hover){
   color:#17212c!important;
@@ -473,7 +473,7 @@
   padding:8px!important;
  }
  .app>.layout.phone-content-open .battle .page-list-box,
- .app>.layout.phone-content-open .battle :is(#pages,#phaseMasters){
+ .app>.layout.phone-content-open .battle :is(#pages,#phaseMasters,#sequencePlaylistRows){
   box-sizing:border-box!important;
   width:100%!important;
   min-width:0!important;
@@ -490,7 +490,8 @@
  .battle .page-list-box{border-right:0}
  .battle .page-list-box>.page-tab-actions{margin-right:15px}
  /* Move parent clearance into the scrolling element to preserve item widths. */
- .battle #pages{padding-right:calc(15px + var(--desktop-scroll-clearance,8px))!important}
+ .battle :is(#pageListPanel,#phaseMasterRowsPanel,#sequencePlaylistBody){padding:8px 0 8px 8px!important}
+ .battle :is(#pages,#phaseMasters,#sequencePlaylistRows){padding:0 calc(15px + var(--desktop-scroll-clearance,8px)) 0 0!important;margin:0!important;scrollbar-gutter:stable}
  .right .layer-list-group #objectList,.right #inspector{padding-right:calc(12px + var(--desktop-scroll-clearance,8px))!important}
  .battle #layoutPropertiesPanel{padding-right:calc(8px + var(--desktop-scroll-clearance,8px))!important}
 }
@@ -954,8 +955,9 @@
 /* ===== css/phase-heading-actions.css ===== */
 .app .layout .phase-heading-actions>.heading-icon-action,#motionWorkspace .motion-clip-tool{border-radius:5px}
 .phase-heading-actions{position:absolute;right:var(--panel-action-inset,38px);top:5px;height:26px;display:flex;align-items:center;gap:var(--panel-action-gap,6px);z-index:1}
- .app .layout .phase-heading-actions>.heading-icon-action{--heading-icon-padding:3px;display:grid;place-items:center;box-sizing:border-box;flex:none;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;margin:0!important;padding:3px!important;border:1px solid #d0d4da!important;background:#eef2f7!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important;font-size:18px;line-height:1;filter:none!important;transition:none!important;-webkit-tap-highlight-color:transparent;}
- .app .layout .phase-heading-actions>.heading-icon-action:enabled:is(:hover:not(:where(.phone-touch-mode *)),:active,:focus-visible,.phone-control-pressed){background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important;filter:none!important}
+ .app .layout .phase-heading-actions>.heading-icon-action{--heading-icon-padding:3px;display:grid;place-items:center;box-sizing:border-box;flex:none;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;margin:0!important;padding:3px!important;font-size:18px;line-height:1}
+ .app .layout .phase-heading-actions>.heading-icon-action,#motionWorkspace .motion-clip-tool{border:1px solid #d0d4da!important;background:#eef2f7!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important;filter:none!important;transition:none!important;-webkit-tap-highlight-color:transparent}
+ .app .layout .phase-heading-actions>.heading-icon-action:enabled:is(:hover:not(:where(.phone-touch-mode *)),:active,:focus-visible,.phone-control-pressed),#motionWorkspace .motion-clip-tool:enabled:is(:hover:not(:where(.phone-touch-mode *)),:active,:focus-visible,.phone-control-pressed){background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important;filter:none!important}
  .app .layout .page-tab-actions:has(>#phaseComparisonStatus[hidden]):not(:has(>#addPage)){display:none!important}
  @media(max-width:850px){.board-read-only .phase-heading-actions{display:none!important}}
  .app .layout :is(#undo,#redo,#contentObjectPin,.heading-icon-action){display:grid!important;place-items:center!important;box-sizing:border-box;padding:var(--heading-icon-padding,0px)!important;line-height:1}
@@ -983,14 +985,14 @@
 
 /* ===== css/touch-list-reorder.css ===== */
 @media(max-width:850px){
-  :is(#pages,#phaseMasters) .page-tab-name,#pages .page-index{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
+  :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab-name,#pages .page-index{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
   #pages .page-index,#objectList .object-index,#contentOptions .content-option-index{touch-action:none!important;cursor:grab;min-width:24px;align-self:stretch;display:flex;align-items:center;justify-content:center;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
   #phaseMasters .page-index[draggable="true"]{touch-action:none!important}
   #phaseMasters .page-tab :is(.page-tab-edit,.page-tab-x),#contentOptions .content-options-scroll>.content-option-row .content-row-action{touch-action:none!important;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
   #phaseMasters .phone-row-actions:disabled{touch-action:pan-y!important}
   #pages .page-tab :is(.page-tab-edit,.page-tab-x,input[type="checkbox"]),#objectList .object-row :is(.object-delete,.object-toggle,input[type="checkbox"]){touch-action:pan-y!important;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
   #phaseMasters .page-tab input[type="checkbox"]{touch-action:none!important}
-  :is(#pages,#phaseMasters) .page-tab.dragging,#objectList .object-row.dragging,#contentOptions .content-option-row.dragging{opacity:.55}
+  :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.dragging,#objectList .object-row.dragging,#contentOptions .content-option-row.dragging{opacity:.55}
  }
 
 /* ===== css/content-item-menu.css ===== */
@@ -1060,11 +1062,11 @@
 @media(max-width:850px){.phase-group-heading>.phase-group-toggle{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
 .phase-group-heading>.phase-select-check{visibility:hidden;margin-right:-4px}
 .phase-group-heading>.phase-group-name{padding:0}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading>.phase-group-menu-trigger{display:grid;place-items:center;flex:0 0 26px;width:26px;padding:0;border-radius:4px;background:transparent!important}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading>.phase-group-menu-trigger:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible){background:#dceaff!important}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading>.phase-group-menu-trigger{display:grid;place-items:center;flex:0 0 26px;width:26px;padding:0;border-radius:4px;background:transparent!important}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading>.phase-group-menu-trigger:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible){background:#dceaff!important}
 .phase-group-menu-trigger>svg{display:block;width:18px;height:18px;pointer-events:none}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming>.phase-group-menu-trigger{display:none}
-@media(min-width:851px){.app .layout :is(#pages,#phaseMasters) .phase-group-heading>.phase-group-menu-trigger{display:none}}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.renaming>.phase-group-menu-trigger{display:none}
+@media(min-width:851px){.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading>.phase-group-menu-trigger{display:none}}
 .phase-group-heading.active,.phase-group-heading.contains-active-phase{background:#eaf3ff}
 .phase-group-heading.active{border-left-color:var(--blue);box-shadow:inset 2px 0 0 var(--blue)}
 .phase-group-heading{cursor:pointer}
@@ -1079,14 +1081,14 @@
 .phase-group-heading{border-color:#d0d4da}
 .phase-group-heading.group-expanded{border-radius:6px 6px 0 0}
 .phase-group-heading.active.group-expanded{border-top-left-radius:6px;border-bottom-left-radius:6px}
-.app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters) .page-tab.group-member{width:100%;box-sizing:border-box;padding-left:4px!important}
+.app .layout :is(.battle,.phone-view-content) :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.group-member{width:100%;box-sizing:border-box;padding-left:4px!important}
 .phase-group-heading.group-expanded::before{content:"";position:absolute;left:-1px;right:-1px;top:-1px;height:var(--group-frame-height,34px);box-sizing:border-box;border:1px solid #d0d4da;border-radius:6px;pointer-events:none;z-index:2}
 .phase-group-heading.active:not(.drop-before):not(.drop-after)::after{content:'';position:absolute;inset:-1px;box-sizing:border-box;border:1px solid transparent;border-left-color:var(--blue);box-shadow:inset 2px 0 0 var(--blue);border-radius:6px;pointer-events:none;z-index:3}
 .phase-group-heading.active.group-expanded:not(.drop-before):not(.drop-after)::after{border-radius:6px 6px 0 6px}
 .phase-group-heading.group-expanded::before{background:linear-gradient(#d0d4da,#d0d4da) left calc(var(--group-header-height,34px) - 1px)/100% 1px no-repeat;background-origin:border-box}
-:is(#pages,#phaseMasters) .page-tab[hidden]{display:none!important}
-:is(#pages,#phaseMasters):has(.phase-group-heading){padding-bottom:32px!important}
-:is(#pages,#phaseMasters).phase-drop-at-end{box-shadow:inset 0 -2px var(--list-drop-color,#416da9)}
+:is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab[hidden]{display:none!important}
+:is(#pages,#phaseMasters,#sequencePlaylistRows):has(.phase-group-heading){padding-bottom:32px!important}
+:is(#pages,#phaseMasters,#sequencePlaylistRows).phase-drop-at-end{box-shadow:inset 0 -2px var(--list-drop-color,#416da9)}
 #addPhaseGroup{cursor:pointer}#addPhaseGroup>svg{display:block;margin:0;pointer-events:none}.phase-group-membership{grid-column:1/-1;width:100%;min-width:0;font:inherit;font-size:12px}.phase-group-tools{display:flex;justify-content:flex-end;padding:4px;gap:6px}
 .phase-group-tools button,:is(.phase-group-overview,.master-group-overview) button,:is(.phase-group-overview,.master-group-overview) select{font:inherit;padding:7px 10px;border:1px solid #ccd5e2;border-radius:6px;background:#eef2f7;color:#33445f;cursor:pointer}
 #objectLayerPanel{position:relative}
@@ -1125,7 +1127,7 @@
 .phase-group-selected #objectList::after{content:"グループを選択中です";display:block;padding:10px;color:#60718c}
 #phaseGroupMenu{max-width:calc(100vw - 16px)}
 @media(max-width:850px){#phaseGroupMenu button{min-height:44px}}
-@media(max-width:850px){:is(#pages,#phaseMasters):has(.phase-group-heading){min-height:120px}:is(.phase-group-overview,.master-group-overview){padding:0}.phase-group-tools button,:is(.phase-group-overview,.master-group-overview) button,:is(.phase-group-overview,.master-group-overview) select{min-height:44px}}
+@media(max-width:850px){:is(#pages,#phaseMasters,#sequencePlaylistRows):has(.phase-group-heading){min-height:120px}:is(.phase-group-overview,.master-group-overview){padding:0}.phase-group-tools button,:is(.phase-group-overview,.master-group-overview) button,:is(.phase-group-overview,.master-group-overview) select{min-height:44px}}
 
 /* ===== css/phase-copy-dropdown.css ===== */
 .app .layout .phase-heading-actions>#copyPageToContent{display:none!important}
@@ -1151,7 +1153,7 @@
 .phase-heading-actions>#exitPhaseComparison svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
 .app .layout #phaseComparisonStatus{display:none!important}
 .app .layout.phase-multi-select-mode .page-tab-actions{display:none!important}
-.app .layout.phase-multi-select-mode :is(#pages,#phaseMasters) :is(.phone-row-actions,.phase-group-menu-trigger){display:none!important}
+.app .layout.phase-multi-select-mode :is(#pages,#phaseMasters,#sequencePlaylistRows) :is(.phone-row-actions,.phase-group-menu-trigger){display:none!important}
 
 
 .phase-multi-select-mode #toggleBattlePages{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1163,15 +1165,15 @@
  .app .layout :is(#pages,#objectList,#contentOptions),.app .layout :is(#pages,#objectList,#contentOptions) *{-webkit-tap-highlight-color:transparent}
  body.phone-touch-mode .phase-group-heading:is(:hover,:has(:focus-visible)){background:#f0f4fa}
  body.phone-touch-mode .phase-group-heading:is(.active,.contains-active-phase):is(:hover,:has(:focus-visible)){background:#eaf3ff}
- body .app .layout :is(:is(#pages,#phaseMasters),#objectList,#contentOptions) :is(.phone-row-actions,.phase-group-menu-trigger),body .app .layout :is(:is(#pages,#phaseMasters),#objectList,#contentOptions) :is(.phone-row-actions,.phase-group-menu-trigger):is(:hover,:focus,:focus-visible,:active,.phone-control-pressed){background:transparent!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;filter:none!important}
- .app .layout :is(#pages,#phaseMasters,#objectList,#contentOptions) .phone-row-actions{display:grid!important;place-items:center;flex:0 0 28px;width:28px;height:28px;padding:4px;border:0!important;border-radius:4px;background:transparent!important;color:#33445f!important}
+ body .app .layout :is(:is(#pages,#phaseMasters,#sequencePlaylistRows),#objectList,#contentOptions) :is(.phone-row-actions,.phase-group-menu-trigger),body .app .layout :is(:is(#pages,#phaseMasters,#sequencePlaylistRows),#objectList,#contentOptions) :is(.phone-row-actions,.phase-group-menu-trigger):is(:hover,:focus,:focus-visible,:active,.phone-control-pressed){background:transparent!important;color:#33445f!important;-webkit-text-fill-color:#33445f!important;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;filter:none!important}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows,#objectList,#contentOptions) .phone-row-actions{display:grid!important;place-items:center;flex:0 0 28px;width:28px;height:28px;padding:4px;border:0!important;border-radius:4px;background:transparent!important;color:#33445f!important}
  .app .layout .phone-row-actions[hidden]{display:none!important}
  .app .layout #pages .page-tab>.phone-row-actions:disabled{touch-action:pan-y}
  .app .layout.phase-multi-select-mode #pages .page-tab:not(.renaming)>.phone-row-actions:not([hidden]){display:grid!important}
  .phone-row-actions svg{display:block;width:18px;height:18px;pointer-events:none}
- .app .layout :is(#pages,#phaseMasters) .page-tab:not(.renaming) :is(.page-tab-edit,.page-tab-x),.app .layout #objectList .object-row .object-delete,.app .layout #contentOptions .content-option-row:not(:has(input))>.content-row-action{display:none!important}
- .app .layout :is(#pages,#phaseMasters) .page-tab.renaming>.phone-row-actions,.app .layout :is(#pages,#phaseMasters) .page-tab.renaming>.page-tab-edit{display:none!important}
- .app .layout :is(#pages,#phaseMasters) .page-tab>.phone-row-actions{grid-column:-2/-1;grid-row:1;margin-left:auto}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab:not(.renaming) :is(.page-tab-edit,.page-tab-x),.app .layout #objectList .object-row .object-delete,.app .layout #contentOptions .content-option-row:not(:has(input))>.content-row-action{display:none!important}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.renaming>.phone-row-actions,.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.renaming>.page-tab-edit{display:none!important}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab>.phone-row-actions{grid-column:-2/-1;grid-row:1;margin-left:auto}
  .app .layout #objectList>.object-row{grid-template-columns:36px 18px 26px 26px minmax(0,1fr) 28px!important}
  .app .layout #objectList>.object-row>.object-visibility-toggle{display:grid!important;grid-column:3;grid-row:1}
  .app .layout #objectList>.object-row>.object-lock-toggle{display:grid!important;place-items:center;grid-column:4;grid-row:1}
@@ -1180,9 +1182,9 @@
 }
 
 /* Reader lists retain the row background after moving into the right pane. */
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading>:is(.phase-group-name,.phase-group-toggle){background:transparent!important}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading>:is(.phase-group-name,.phase-group-toggle){background:transparent!important}
 @media(max-width:850px){
- body.board-read-only .app .layout :is(#pages,#phaseMasters) :is(.phone-row-actions,.phase-group-menu-trigger){display:none!important}
+ body.board-read-only .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) :is(.phone-row-actions,.phase-group-menu-trigger){display:none!important}
 }
 /* Disclosure controls use independent desktop and phone metrics. */
 @media(min-width:851px){
@@ -1481,9 +1483,9 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 @media(max-width:850px){
  .app .list-drag-grip{display:inline-flex;align-items:center;justify-content:center;flex:0 0 12px;width:12px;height:100%;min-height:28px;color:#7a8492;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
  .list-drag-grip svg{display:block;width:10px;height:16px;pointer-events:none}
- body .app :is(#pages,#phaseMasters) .page-tab>.page-index,body .app #objectList .object-row:not(.object-group-row)>.object-index,body .app #contentOptions .content-option-index{display:flex;align-items:center;justify-content:flex-start;gap:2px;flex:0 0 36px;width:36px!important;min-width:36px!important;max-width:36px!important;margin-right:0;align-self:stretch}
+ body .app :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab>.page-index,body .app #objectList .object-row:not(.object-group-row)>.object-index,body .app #contentOptions .content-option-index{display:flex;align-items:center;justify-content:flex-start;gap:2px;flex:0 0 36px;width:36px!important;min-width:36px!important;max-width:36px!important;margin-right:0;align-self:stretch}
  body .app #objectList .object-group-disclosure{display:flex;align-items:center;justify-content:flex-start;gap:2px;font-size:22px;line-height:1}
- body .app :is(#pages,#phaseMasters) .phase-group-range{display:flex;align-items:center;gap:2px;min-width:48px;align-self:stretch}
+ body .app :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-range{display:flex;align-items:center;gap:2px;min-width:48px;align-self:stretch}
 }
 
 .group-disclosure-arrow{display:none}
@@ -1509,35 +1511,35 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 /* Desktop phase selection matches object-list row selection. */
 @media(min-width:851px){
  .app .layout #pages .phase-select-check{display:none!important}
- .app .layout :is(#pages,#phaseMasters) .page-tab.active:not(.selected){background:#fff!important;border-left-color:transparent!important;box-shadow:none!important}
- .app .layout :is(#pages,#phaseMasters) .page-tab.active:not(.selected):hover:not(:where(.phone-touch-mode *)){background:#f0f4fa!important}
- .app .layout :is(#pages,#phaseMasters) .page-tab.selected{background:#eaf3ff!important;border-left-color:var(--blue)!important}
- .app .layout :is(#pages,#phaseMasters) .page-tab.selected:not(.item-just-moved){box-shadow:inset 2px 0 0 var(--blue)!important}
- .app .layout :is(#pages,#phaseMasters) .page-tab.selected:hover:not(:where(.phone-touch-mode *)){background:#dceaff!important}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.active:not(.selected){background:#fff!important;border-left-color:transparent!important;box-shadow:none!important}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.active:not(.selected):hover:not(:where(.phone-touch-mode *)){background:#f0f4fa!important}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.selected{background:#eaf3ff!important;border-left-color:var(--blue)!important}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.selected:not(.item-just-moved){box-shadow:inset 2px 0 0 var(--blue)!important}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.selected:hover:not(:where(.phone-touch-mode *)){background:#dceaff!important}
 }
 
 @media(min-width:851px){
- .app .layout :is(#pages,#phaseMasters) .page-tab>.page-index{flex:0 0 4ch;width:4ch;min-width:4ch;max-width:4ch;margin-right:0;font:12px 'DM Mono';font-variant-numeric:tabular-nums;text-align:left}
- .app .layout :is(#pages,#phaseMasters) .phase-group-range{white-space:nowrap}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab>.page-index{flex:0 0 4ch;width:4ch;min-width:4ch;max-width:4ch;margin-right:0;font:12px 'DM Mono';font-variant-numeric:tabular-nums;text-align:left}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-range{white-space:nowrap}
 }
 
 /* Phase groups use the same leading disclosure triangle as object groups. */
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading{gap:0}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading{gap:0}
 .phase-group-leading{display:flex;align-items:center;align-self:stretch;gap:2px;flex:0 0 var(--group-name-offset,38px);min-width:0}
-.app .layout :is(#pages,#phaseMasters) .phase-group-leading>.phase-group-toggle{display:grid;place-items:center;box-sizing:border-box;flex:0 0 26px;width:26px;min-width:26px;padding:0!important;margin:0!important;background:transparent;border:0}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-leading>.phase-group-toggle{display:grid;place-items:center;box-sizing:border-box;flex:0 0 26px;width:26px;min-width:26px;padding:0!important;margin:0!important;background:transparent;border:0}
 .phase-group-disclosure-arrow{display:block;width:18px;height:18px;fill:currentColor;pointer-events:none}
-.app .layout :is(#pages,#phaseMasters) .phase-group-drag{display:none}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming{grid-template-columns:var(--group-name-offset,38px) minmax(0,1fr) 26px}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming>.phase-group-leading{grid-column:1;grid-row:1}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming>.phase-group-name{grid-column:2;grid-row:1}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-drag{display:none}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.renaming{grid-template-columns:var(--group-name-offset,38px) minmax(0,1fr) 26px}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.renaming>.phase-group-leading{grid-column:1;grid-row:1}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.renaming>.phase-group-name{grid-column:2;grid-row:1}
 @media(max-width:850px){
- body .app :is(#pages,#phaseMasters) .phase-group-leading>.phase-group-drag{display:flex;align-items:center;flex:0 0 12px;width:12px;min-width:12px;max-width:12px;height:100%;padding:0!important;margin:0!important}
- body .app .layout :is(#pages,#phaseMasters) .phase-group-leading>.phase-group-toggle{flex:0 0 2ch!important;width:2ch!important;min-width:2ch!important;font:inherit!important;font-size:12px!important;grid-template-columns:minmax(0,1fr);overflow:visible}
- body .app .layout :is(#pages,#phaseMasters) .phase-group-leading>.phase-group-toggle>.phase-group-disclosure-arrow{max-width:none;justify-self:center}
- body .app .layout :is(#pages,#phaseMasters) .phase-group-leading>:is(.phase-group-drag,.phase-group-toggle){background:transparent!important;border:0!important;box-shadow:none!important;color:inherit!important;-webkit-text-fill-color:inherit!important}
+ body .app :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-leading>.phase-group-drag{display:flex;align-items:center;flex:0 0 12px;width:12px;min-width:12px;max-width:12px;height:100%;padding:0!important;margin:0!important}
+ body .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-leading>.phase-group-toggle{flex:0 0 2ch!important;width:2ch!important;min-width:2ch!important;font:inherit!important;font-size:12px!important;grid-template-columns:minmax(0,1fr);overflow:visible}
+ body .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-leading>.phase-group-toggle>.phase-group-disclosure-arrow{max-width:none;justify-self:center}
+ body .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-leading>:is(.phase-group-drag,.phase-group-toggle){background:transparent!important;border:0!important;box-shadow:none!important;color:inherit!important;-webkit-text-fill-color:inherit!important}
  body.board-read-only .app .layout #pages .list-drag-grip{cursor:default;touch-action:pan-y}
- body.board-read-only .app .layout :is(#pages,#phaseMasters) .phase-group-drag{cursor:default;touch-action:pan-y}
- body.board-read-only .app .layout :is(#pages,#phaseMasters) .phase-group-leading>.phase-group-toggle{margin-left:0!important;cursor:pointer;touch-action:manipulation}
+ body.board-read-only .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-drag{cursor:default;touch-action:pan-y}
+ body.board-read-only .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-leading>.phase-group-toggle{margin-left:0!important;cursor:pointer;touch-action:manipulation}
 }
 
 @media(min-width:851px){
@@ -1547,19 +1549,19 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 @media(max-width:850px){.phase-group-disclosure-text{display:none}}
 
 @media(min-width:851px){
- .app .layout :is(#pages,#phaseMasters) .page-tab>.page-index{display:flex;align-items:center;justify-content:center;text-align:center}
- .app .layout :is(#pages,#phaseMasters) .phase-group-leading>.phase-group-toggle{flex:0 0 4ch;width:4ch!important;min-width:4ch!important;font:12px 'DM Mono'!important}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab>.page-index{display:flex;align-items:center;justify-content:center;text-align:center}
+ .app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-leading>.phase-group-toggle{flex:0 0 4ch;width:4ch!important;min-width:4ch!important;font:12px 'DM Mono'!important}
 }
 
 @media(min-width:851px){.phase-group-disclosure-text{transform:translateX(2px)}}
 
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading>.phase-group-ungroup{flex:0 0 22px;width:22px;height:23px;min-height:23px;padding:0;display:grid;place-items:center;color:#8894a4;border-radius:4px;font:14px sans-serif}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading>.phase-group-ungroup:hover:not(:disabled):not(:where(.phone-touch-mode *)){background:#feecec!important;color:#b42318!important;-webkit-text-fill-color:#b42318!important;border-color:transparent!important;filter:none!important}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading>.phase-group-ungroup:disabled{opacity:.45;cursor:not-allowed}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming>.phase-group-ungroup{display:none}
-@media(max-width:850px){.app .layout :is(#pages,#phaseMasters) .phase-group-heading>.phase-group-ungroup{display:none}}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading>.phase-group-ungroup{flex:0 0 22px;width:22px;height:23px;min-height:23px;padding:0;display:grid;place-items:center;color:#8894a4;border-radius:4px;font:14px sans-serif}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading>.phase-group-ungroup:hover:not(:disabled):not(:where(.phone-touch-mode *)){background:#feecec!important;color:#b42318!important;-webkit-text-fill-color:#b42318!important;border-color:transparent!important;filter:none!important}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading>.phase-group-ungroup:disabled{opacity:.45;cursor:not-allowed}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.renaming>.phase-group-ungroup{display:none}
+@media(max-width:850px){.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading>.phase-group-ungroup{display:none}}
 
-@media(min-width:851px){.app .layout :is(#pages,#phaseMasters) .page-tab{column-gap:4px}}
+@media(min-width:851px){.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab{column-gap:4px;padding-left:4px!important}}
 
 /* Popup-open feedback overrides per-button themes without affecting disclosures. */
 @layer menu-open-state{
@@ -1605,7 +1607,7 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 /* The same material toolbar remains available in placement and management. */
 .app .layout>.left>.object-pane-actions>.preset-manage{position:static;display:grid;place-items:center;box-sizing:border-box;flex:0 0 36px;width:36px;min-width:36px;max-width:36px;height:36px;min-height:36px;margin:0;padding:3px;border:1px solid #999!important;border-radius:6px;background:#fff!important;color:#000!important;-webkit-text-fill-color:#000!important}.app .layout>.left>.object-pane-actions>.preset-manage svg{width:24px;height:24px}.app .layout>.left>.object-pane-actions>.preset-manage:is(:hover:not(:where(.phone-touch-mode *)),:active,.phone-control-pressed,:focus-visible){background:var(--press-bg,var(--blue))!important;border-color:var(--blue)!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important}.left.preset-managing>.object-pane-actions #clearBtn{display:none!important}.left.preset-managing #categoryModeToggle:disabled{opacity:.45;filter:none!important;background:#fff!important;color:#000!important;border-color:#999!important}.left:not(.pinned):not(.palette-hover-open):not(:focus-within):not(.preset-managing)>.object-pane-actions>.preset-manage{display:none}.left>#userPresetManager .preset-manager-heading{padding-left:8px}@media(max-width:850px){.app>.layout.phone-materials-open>.left>.object-pane-actions{display:flex!important;flex:none}}
 
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming>[data-cancel-group-addition]{display:grid!important;grid-column:3;grid-row:1;color:inherit}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.renaming>[data-cancel-group-addition]{display:grid!important;grid-column:3;grid-row:1;color:inherit}
 
 /* Keep material controls outside the category scrolling area. */
 .app>.layout>.left:has(>.material-categories-scroll){display:flex;flex-direction:column;overflow:hidden!important;min-height:0}
@@ -1697,16 +1699,16 @@ body .app .layout #objectList>.object-group-row>.object-delete{grid-column:5;gri
 .left>#userPresetManager .preset-manager-hint[hidden]{display:none}
 
 /* Inline preset confirmation matches the content-list edit actions. */
-:is(.left>#userPresetManager .preset-manager-row.renaming,.app .layout :is(#pages,#phaseMasters) .renaming)>.row-edit-control{box-sizing:border-box;align-items:center;justify-content:center;width:22px;min-width:22px;height:23px;min-height:23px;padding:0;border:1px solid transparent;border-radius:4px;font-size:14px;line-height:1}
+:is(.left>#userPresetManager .preset-manager-row.renaming,.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .renaming)>.row-edit-control{box-sizing:border-box;align-items:center;justify-content:center;width:22px;min-width:22px;height:23px;min-height:23px;padding:0;border:1px solid transparent;border-radius:4px;font-size:14px;line-height:1}
 .left>#userPresetManager .preset-manager-row.renaming>.preset-manager-action{display:inline-flex;background:transparent!important;color:#111!important;-webkit-text-fill-color:#111!important;font-weight:400;filter:none!important}
 .left>#userPresetManager .preset-manager-row.renaming>.preset-manager-action:hover:not(:where(.phone-touch-mode *)){background:#fff!important;border-color:#999!important;color:#111!important;-webkit-text-fill-color:#111!important}
 
-.app .layout :is(#pages,#phaseMasters) .addition-confirm{display:inline-flex!important;flex:0 0 22px;background:transparent!important;color:#111!important;-webkit-text-fill-color:#111!important;font:inherit;cursor:pointer}
-.app .layout :is(#pages,#phaseMasters) .addition-confirm:hover:not(:where(.phone-touch-mode *)){background:#fff!important;border-color:#999}
-.app .layout :is(#pages,#phaseMasters) .page-tab.renaming:has(>.addition-confirm)>.page-tab-x{margin-left:0}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming:has(>.addition-confirm){grid-template-columns:var(--group-name-offset,38px) minmax(0,1fr) 22px 22px;column-gap:4px}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming>.addition-confirm{grid-column:3;grid-row:1}
-.app .layout :is(#pages,#phaseMasters) .phase-group-heading.renaming:has(>.addition-confirm)>[data-cancel-group-addition]{grid-column:4}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .addition-confirm{display:inline-flex!important;flex:0 0 22px;background:transparent!important;color:#111!important;-webkit-text-fill-color:#111!important;font:inherit;cursor:pointer}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .addition-confirm:hover:not(:where(.phone-touch-mode *)){background:#fff!important;border-color:#999}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .page-tab.renaming:has(>.addition-confirm)>.page-tab-x{margin-left:0}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.renaming:has(>.addition-confirm){grid-template-columns:var(--group-name-offset,38px) minmax(0,1fr) 22px 22px;column-gap:4px}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.renaming>.addition-confirm{grid-column:3;grid-row:1}
+.app .layout :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.renaming:has(>.addition-confirm)>[data-cancel-group-addition]{grid-column:4}
 
 .left>#userPresetManager .preset-manager-heading{padding-right:38px;gap:2px}
 .left>#userPresetManager .preset-manager-heading h2{white-space:nowrap}
@@ -1920,7 +1922,7 @@ body .app .layout #contentPanel :is(.desktop-phase-shared-heading,.phone-phase-t
  #fieldGuideEditor .guide-properties-title>#editFieldGuides svg{display:block;width:18px;height:18px}
 }
 @media(min-width:851px){
- .app .layout.desktop-phase-tools .battle #contentPanel>.page-controls{flex:1 1 0!important;min-height:100px!important}
+ .app .layout.desktop-phase-tools .battle #contentPanel>.page-controls{flex:var(--content-panel-flex,1 1 0)!important;min-height:var(--content-panel-min-height,100px)!important}
  .desktop-content-phase-panel{display:flex;flex-direction:column;flex:1 1 0;min-height:180px;overflow:hidden}
  .app .layout.desktop-phase-tools #contentPanel .desktop-content-phase-panel>.desktop-phase-shared-heading{flex:0 0 36px!important;min-height:36px!important;height:36px!important;padding:0 6px 0 10px!important}
  .app .layout.desktop-phase-tools .desktop-content-phase-panel>.desktop-phase-shared-heading>.desktop-phase-panel-title{font-size:14px!important;line-height:normal!important}
@@ -2008,9 +2010,9 @@ body .app .layout :is(#fieldGuideEditor,#pngPreview) .heading-disclosure-surface
 .app .layout{--property-related-gap:6px;--property-field-gap:8px;--property-separator-space:4px;--property-separator-color:#e5e9ef;--property-input-bg:#f8fafc;--property-input-fg:#000;--property-input-border:#d5dce6;--property-input-radius:6px;--property-input-height:28px;--property-label-gap:4px;--property-button-bg:#eef2f7;--property-button-fg:#33445f;--property-button-border:#d0d4da}
 .app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) :is(.property-control-label,.field>label:not(.property-icon-toggle),.coordinate-fields>div>label,.field-guide-check,.print-page-fields label,.print-page-fields legend,.output-note-row>label,.png-scale-field>label,.output-note-toggle,.phase-master-phase-body .phase-memo>summary){font-family:inherit!important;font-size:12px!important;font-weight:400!important;line-height:1.2!important;color:var(--property-label-fg,var(--property-input-fg))!important;-webkit-text-fill-color:var(--property-label-fg,var(--property-input-fg))!important}
 .app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) :is(.field>label:not(.property-icon-toggle):not(:has(input[type="checkbox"])),.coordinate-fields>div>label){margin-top:0!important;margin-bottom:var(--property-label-gap)!important}
-.app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) :is(input[type="number"],input[type="text"],input:not([type]),select,.color-trigger){box-sizing:border-box;font-family:inherit!important;font-size:14px!important;font-weight:400!important;line-height:normal!important;height:var(--property-input-height)!important;min-height:var(--property-input-height)!important;max-height:var(--property-input-height)!important;padding-top:3px!important;padding-bottom:3px!important;border:1px solid var(--property-input-border)!important;border-radius:var(--property-input-radius)!important;background:var(--property-input-bg)!important;color:var(--property-input-fg)!important;-webkit-text-fill-color:var(--property-input-fg)!important}
+.app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) :is(input[type="number"],input[type="text"],input:not([type]),select,.color-trigger),.app .layout select.property-select-control{box-sizing:border-box;font-family:inherit!important;font-size:14px!important;font-weight:400!important;line-height:normal!important;height:var(--property-input-height)!important;min-height:var(--property-input-height)!important;max-height:var(--property-input-height)!important;padding-top:3px!important;padding-bottom:3px!important;border:1px solid var(--property-input-border)!important;border-radius:var(--property-input-radius)!important;background:var(--property-input-bg)!important;color:var(--property-input-fg)!important;-webkit-text-fill-color:var(--property-input-fg)!important}
 .app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) .coordinate-control{height:var(--property-input-height);min-height:var(--property-input-height)}
-.app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) :is(input[type="number"],input[type="text"],input:not([type]),select,.color-trigger):focus-visible{outline:2px solid var(--blue)!important;outline-offset:1px}
+.app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) :is(input[type="number"],input[type="text"],input:not([type]),select,.color-trigger):focus-visible,.app .layout select.property-select-control:focus-visible{outline:2px solid var(--blue)!important;outline-offset:1px}
 .app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) .btn:not(.primary){border-color:var(--property-button-border)!important;background:var(--property-button-bg)!important;color:var(--property-button-fg)!important;-webkit-text-fill-color:var(--property-button-fg)!important;filter:none!important}
 .app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) .phone-number-step-buttons>.btn{font-family:inherit!important;font-size:20px!important;font-weight:400!important;line-height:1!important;box-sizing:border-box;width:40px!important;min-width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border:1px solid var(--property-button-border)!important;border-radius:var(--property-input-radius)!important;background:var(--property-button-bg)!important;color:var(--property-button-fg)!important;-webkit-text-fill-color:var(--property-button-fg)!important;filter:none!important}
 .app .layout :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,#fieldGuideEditor .guide-editor-properties,#pngPreview .png-preview-settings,.property-control-surface) :is(.color-trigger,.btn:not(.primary)):enabled:is([aria-pressed="true"],:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){background:var(--property-active-bg,var(--blue))!important;border-color:var(--property-active-border,var(--blue))!important;color:var(--property-active-ink,#fff)!important;-webkit-text-fill-color:var(--property-active-ink,#fff)!important;filter:none!important}
@@ -2068,21 +2070,21 @@ body .app .layout :is(#fieldGuideEditor,#pngPreview) .heading-disclosure-surface
 #shortcutDialog kbd{font:inherit;font-size:12px;overflow-wrap:anywhere}#shortcutDialog td:first-child{width:38%}
 
 .app>.top>.actions[hidden]{display:none!important}
-@media(min-width:851px){.app>.top.phone-menu-open>#headerActions{gap:0;padding:5px;min-width:190px;width:220px;border-radius:6px;box-shadow:0 5px 14px #0003}.app>.top.phone-menu-open>#headerActions>button.btn{font:inherit;font-size:14px;min-height:34px!important;padding:8px 10px;border:0;border-radius:4px;text-align:left!important;background:transparent;color:#000;justify-content:space-between}.app>.top.phone-menu-open>#headerActions>button.btn:enabled:is(:hover,:focus-visible){background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important}}
+@media(min-width:851px){.app>.top.phone-menu-open>#headerActions{gap:0;padding:5px;min-width:190px;width:220px;border-radius:6px;box-shadow:0 5px 14px #0003}.app>.top.phone-menu-open :is(#headerActions,#workspaceCustomizeRow)>button.btn{font:inherit;font-size:14px;min-height:34px!important;padding:8px 10px;border:0;border-radius:4px;text-align:left!important;background:transparent;color:#000;justify-content:space-between}.app>.top.phone-menu-open :is(#headerActions,#workspaceCustomizeRow)>button.btn:enabled:is(:hover,:focus-visible){background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important}}
 
 #headerActions .header-submenu-arrow{margin-left:6px}#headerActions .header-submenu-arrow::after{content:"▾"}@media(min-width:851px){#headerActions .header-submenu-arrow{float:right}#headerActions .header-submenu-arrow::after{content:"▸"}}
 /* Phone header rows use the same flat items as the other popup menus. */
 @media(max-width:850px){
  .app>.top.phone-menu-open>#headerActions{gap:0;padding:5px;border-radius:6px;box-shadow:0 5px 14px #0003}
- .app>.top.phone-menu-open>#headerActions.actions>button{box-sizing:border-box;display:block;width:100%;min-height:40px!important;margin:0;padding:8px 10px;border:0!important;border-radius:4px;background:transparent!important;color:#000;-webkit-text-fill-color:#000;font:inherit;font-size:14px;text-align:left!important;box-shadow:none;filter:none;-webkit-tap-highlight-color:transparent}
- .app>.top.phone-menu-open>#headerActions.actions>button:enabled:is(:active,.phone-control-pressed){background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important}
+ .app>.top.phone-menu-open :is(#headerActions.actions,#workspaceCustomizeRow)>button{box-sizing:border-box;display:block;width:100%;min-height:40px!important;margin:0;padding:8px 10px;border:0!important;border-radius:4px;background:transparent!important;color:#000;-webkit-text-fill-color:#000;font:inherit;font-size:14px;text-align:left!important;box-shadow:none;filter:none;-webkit-tap-highlight-color:transparent}
+ .app>.top.phone-menu-open :is(#headerActions.actions,#workspaceCustomizeRow)>button:enabled:is(:active,.phone-control-pressed){background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important}
  #headerActions .header-submenu-arrow{float:right}
 }
 /* Phase masters reuse the existing field, list and guide controls. */
 #phaseMasterModeToggle{flex-shrink:0}
 #phaseMasterListPanel[hidden],:is(#phaseMasterAssignment,#phaseMasterGroupProperties)[hidden]{display:none!important}
 #phaseMasterListPanel{min-height:0;flex:1;display:flex;flex-direction:column}
-#phaseMasterListPanel .page-list-box{min-height:0;flex:1;display:flex;flex-direction:column}
+.static-phase-list-panel .page-list-box{min-height:0;flex:1;display:flex;flex-direction:column}
 #phaseMasters{min-height:0;overflow:auto;flex:1}
 :is(#phaseMasterAssignment,#phaseMasterGroupProperties){display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
 .phase-master-phase-body{padding:0 8px;display:flex;flex-direction:column;gap:var(--property-field-gap)}
@@ -2163,18 +2165,18 @@ body .app .layout :is(#phaseMasterAssignment,#phaseMasterGroupProperties) #phase
 
 /* Master list uses the phase list frame, heading actions and row appearance. */
 body.phase-master-editing .app:not(.workspace-background-active) .layout.desktop-phase-tools .battle #contentPanel>#phasePropertyResize{display:none!important}
-#phaseMasterListPanel #phaseMasterRowsPanel{padding:8px 0 8px 8px!important}
-#phaseMasterListPanel #phaseMasters{padding-right:calc(15px + var(--desktop-scroll-clearance,8px))!important;scrollbar-gutter:stable;margin:0}
+.static-phase-list-panel>.page-list-panel{padding:8px 0 8px 8px!important}
+@media(max-width:850px){#phaseMasterListPanel #phaseMasters{padding-right:calc(15px + var(--desktop-scroll-clearance,8px))!important;scrollbar-gutter:stable;margin:0}}
 #phaseMasters .page-tab-x{flex:none}
 #phaseMasters .page-index{padding:0;cursor:grab}
 #phaseMasters .page-index[draggable="false"]{cursor:default}
 
 #phaseMasterListPanel .phase-heading-actions{right:38px}
-#phaseMasterListPanel .master-list-heading{box-sizing:border-box;display:flex;align-items:center;flex:1;width:100%;height:36px;min-height:36px;padding:0 104px 0 10px;background:#eef2f7;color:#33445f;font-size:14px;font-weight:700;cursor:default}
-#phaseMasterListPanel>.phase-heading-row{flex:none;min-height:36px;border-radius:6px 6px 0 0;overflow:hidden}
+.static-phase-list-panel .master-list-heading{box-sizing:border-box;display:flex;align-items:center;flex:1;width:100%;height:100%;min-height:0;padding:0 var(--static-panel-actions-space,104px) 0 10px;background:#eef2f7;color:#33445f;font-size:14px;font-weight:700;cursor:default}
+.static-phase-list-panel>.phase-heading-row{box-sizing:border-box;flex:none;height:var(--panel-heading-height,36px);min-height:36px;border-radius:6px 6px 0 0;overflow:hidden}
 #phaseMasters .page-tab-x:disabled{opacity:.45;cursor:not-allowed;background:transparent!important}
 
-.app:not(.workspace-background-active) .layout .battle #contentPanel>#phaseMasterListPanel{box-sizing:border-box;border:1px solid #d0d4da!important;overflow:hidden;background:#fff}
+.app:not(.workspace-background-active) .layout .battle #contentPanel>.static-phase-list-panel{box-sizing:border-box;border:1px solid #d0d4da!important;overflow:hidden;background:#fff}
 @media(min-width:851px){#phaseMasters .page-tab[draggable="true"],#phaseMasters .page-tab[draggable="true"] .page-tab-name{cursor:grab}}
 
 #phaseMasters .page-tab{position:relative}
@@ -2202,7 +2204,7 @@ body.phase-master-editing .app:not(.workspace-background-active) .layout.desktop
 .phase-master-phase-body,.phase-master-editing #fieldGuideEditor .guide-properties-body,.app .layout .png-preview-panel .png-preview-settings-body{margin-block:8px;padding-block:0}
 @media(min-width:851px){.phase-master-editing #fieldGuideEditor .guide-properties-body{padding-right:calc(12px + var(--desktop-scroll-clearance,8px))}}
 
-body .app .layout #phaseMasterListPanel>.phase-heading-row{border-bottom:1px solid #d0d4da!important}
+body .app .layout :is(.battle,.phone-view-content) .static-phase-list-panel>.phase-heading-row{border-bottom:1px solid #d0d4da!important}
 
 /* Shared geometry for list and property disclosure headings. Keep the same
    border box in both states so neither titles nor disclosure marks move. */
@@ -2284,7 +2286,7 @@ body.phase-master-editing .app:not(.workspace-background-active) .layout :is(.ph
 body.phase-master-editing .app:not(.workspace-background-active) .layout :is(.content-heading-row,.right .board-title-row,#fieldGuideEditor .guide-editor-heading) button:not(:where([role="menu"] *)),body.phase-master-editing .app:not(.workspace-background-active) .layout :is(.phone-content-icon,.phone-content-close){filter:none!important}
 
 @media(max-width:850px){
- .app>.layout.phone-content-open .battle #phaseMasterListPanel #phaseMasterRowsPanel{padding:8px!important}
+ .app>.layout.phone-content-open .battle .static-phase-list-panel>.page-list-panel{padding:8px!important}
  .app>.layout.phone-content-open .battle #phaseMasterListPanel #phaseMasters{padding:0!important;scrollbar-gutter:auto}
 }
 
@@ -2432,7 +2434,15 @@ body.phase-master-editing .app:not(.workspace-background-active) .layout :is(.co
 #inspector input[type="range"].property-value-mixed{accent-color:#d97706}
 
 /* Screen overview shares the help dialog, contents, case navigation and typography. */
+@media(min-width:851px){.screen-overview-guide .help-contents ul{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .screen-overview-art text{font-family:inherit}
+.screen-relationship-sections{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.screen-relationship-sections h4{margin-top:0}
+@media(min-width:851px){.screen-relationship-sections{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.screen-overview-relationships figure{max-width:720px;margin:12px auto}
+.screen-relationship-art{display:block;width:100%;height:auto}
+.screen-overview-relationships figcaption{margin-top:8px;color:#64748b;font-size:12px}
+.screen-overview-relationships li{margin:8px 0}
 .screen-overview-description{max-width:720px;margin:12px auto!important}
 
 /* One viewport-anchored image shows only through the existing grey pane shells. */
@@ -2459,28 +2469,28 @@ body .app.workspace-background-active .left :is(.phone-material-help,.phone-mate
 @media print{.app.workspace-background-active>#workspaceBackground{display:none!important}}
 
 /* Inner wrappers do not add a second translucent surface. */
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(.page-list-box,#pageListPanel,#phaseMasterRowsPanel,.page-tabs,.phase-master-phase-body,#phaseMemo,#phaseGroupProperties,.master-group-settings,.panel-view-body,.phase-memo-reading){background:transparent!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(.page-list-box,.page-list-panel,.page-tabs,.phase-master-phase-body,#phaseMemo,#phaseGroupProperties,.master-group-settings,.panel-view-body,.phase-memo-reading){background:transparent!important}
 
 /* Trial content window skin. Existing views, controls and dimensions stay shared. */
 body.workspace-background-active .app.workspace-background-active{--phone-collapsed-panel-bg:var(--workspace-inner-overlay,transparent);--workspace-content-ink:#f7eac3;--workspace-content-muted:#d8cdaa;--panel-reading-heading-bg:rgba(27,42,55,.65);--panel-reading-heading-fg:var(--workspace-content-ink);--board-header-text:var(--workspace-content-ink);--workspace-content-gold:#dec681;--workspace-control-hover:rgba(193,145,45,.3);--panel-caption-muted:var(--workspace-content-ink);--panel-caption-strong:var(--workspace-content-ink);--workspace-scroll-thumb:#dec68155;--workspace-scroll-thumb-hover:#dec681a6;--workspace-selection-shadow:inset 2px 0 0 var(--workspace-content-gold);--property-label-fg:var(--workspace-content-ink)}
 body.workspace-background-active .app.workspace-background-active :is(.panel-surface-title,.png-preview-settings #phaseMemo>summary){--workspace-content-ink:var(--workspace-title-ink,#f0f8fc);background:var(--workspace-title-bg,rgba(27,42,55,.65))!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;box-sizing:border-box;border:1px solid var(--workspace-frame)!important;box-shadow:none;text-shadow:0 1px 2px #000}
-body.workspace-background-active .app.workspace-background-active :is(.panel-surface-controls,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .master-list-heading) :where(button,.phone-object-tabs-title,#toggleContent,#toggleBattlePages),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #editUsedField{background:transparent!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important}
+body.workspace-background-active .app.workspace-background-active :is(.panel-surface-controls,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .master-list-heading) :where(button,.phone-object-tabs-title,#toggleContent,#toggleBattlePages,.panel-title-label),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #editUsedField{background:transparent!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important}
 body.workspace-background-active .app.workspace-background-active .panel-surface-controls button:enabled:not(#toggleContent,#toggleObjectList):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .panel-surface-controls button:enabled:not(#toggleContent,#toggleObjectList):is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active #objectLayerPanel #objectList .object-row .object-toggle:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#inspector,#layoutPropertiesPanel,#phaseGroupProperties,#phaseMasterAssignment,#phaseMasterGroupProperties,.png-preview-settings,#fieldGuideEditor .guide-editor-properties) .color-trigger:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #editUsedField:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed),body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #contentSelect:enabled:is(:hover:not(:where(.phone-touch-mode *)),:active,.phone-control-pressed){background:var(--workspace-control-hover)!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important;filter:none!important}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui>:is(.page-controls,.content-properties,.panel-view-frame){background:var(--workspace-inner-overlay,transparent)!important;color:var(--workspace-content-ink);border:0!important;box-shadow:inset 0 0 0 1px var(--workspace-frame)!important}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(.phase-master-phase-body,#phaseGroupProperties){color:var(--workspace-content-ink)}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #fieldUsageNote{color:var(--workspace-content-muted)}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-row,body.workspace-background-active .app.workspace-background-active #motionWorkspace .motion-object-list .list-row{background:transparent!important;color:var(--workspace-content-ink)!important;border-color:transparent!important;box-shadow:none!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-group-row{background:rgba(216,239,255,.12)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) .list-row,body.workspace-background-active .app.workspace-background-active #motionWorkspace .motion-object-list .list-row{background:transparent!important;color:var(--workspace-content-ink)!important;border-color:transparent!important;box-shadow:none!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) .list-group-row{background:rgba(216,239,255,.12)!important}
 
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-row :is(.object-name,.object-name *,.object-index,.object-delete,.object-toggle,.object-group-disclosure,.page-index,.page-tab-name,.page-tab-edit,.page-tab-x,.phase-group-name,.phase-group-toggle,.phase-group-menu-trigger,.phase-group-delete){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-row:is(:hover:not(:where(.phone-touch-mode *)),:has(:focus-visible)),body.workspace-background-active .app.workspace-background-active #motionWorkspace .motion-object-list .list-row:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible),body.workspace-background-active .app.workspace-background-active #motionWorkspace .motion-track-row:has(>.motion-track-viewport:hover)>.list-row:not(.selected){background:linear-gradient(90deg,#b2d6ec5c,#d8efff26,transparent)!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) :is(.list-row.selected,.list-row.phase-selected,.list-group-row.active),body.workspace-background-active .app.workspace-background-active #motionWorkspace .motion-object-list .list-row.selected{background:linear-gradient(90deg,#6798b4b3,#9cc6df55,#b9dcee14)!important;border-top-color:transparent!important;border-right-color:transparent!important;border-bottom-color:transparent!important;border-left-color:var(--workspace-content-gold)!important;box-shadow:var(--workspace-selection-shadow)!important;color:var(--workspace-content-ink)!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .phase-group-heading.group-expanded::before{border-color:var(--workspace-frame);background-image:linear-gradient(var(--workspace-frame),var(--workspace-frame))}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters) .phase-group-heading.active:not(.drop-before):not(.drop-after)::after{border-left-color:var(--workspace-content-gold)!important;box-shadow:var(--workspace-selection-shadow)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) .list-row :is(.object-name,.object-name *,.object-index,.object-delete,.object-toggle,.object-group-disclosure,.page-index,.page-tab-name,.page-tab-edit,.page-tab-x,.phase-group-name,.phase-group-toggle,.phase-group-menu-trigger,.phase-group-delete){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) .list-row:is(:hover:not(:where(.phone-touch-mode *)),:has(:focus-visible)),body.workspace-background-active .app.workspace-background-active #motionWorkspace .motion-object-list .list-row:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible),body.workspace-background-active .app.workspace-background-active #motionWorkspace .motion-track-row:has(>.motion-track-viewport:hover)>.list-row:not(.selected){background:linear-gradient(90deg,#b2d6ec5c,#d8efff26,transparent)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) :is(.list-row.selected,.list-row.phase-selected,.list-group-row.active),body.workspace-background-active .app.workspace-background-active #motionWorkspace .motion-object-list .list-row.selected{background:linear-gradient(90deg,#6798b4b3,#9cc6df55,#b9dcee14)!important;border-top-color:transparent!important;border-right-color:transparent!important;border-bottom-color:transparent!important;border-left-color:var(--workspace-content-gold)!important;box-shadow:var(--workspace-selection-shadow)!important;color:var(--workspace-content-ink)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) .phase-group-heading.group-expanded::before{border-color:var(--workspace-frame);background-image:linear-gradient(var(--workspace-frame),var(--workspace-frame))}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading.active:not(.drop-before):not(.drop-after)::after{border-left-color:var(--workspace-content-gold)!important;box-shadow:var(--workspace-selection-shadow)!important}
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phone-object-tabs :is(.phone-object-tabs-title,.phone-object-tabs-title *,button,button *){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList) .list-row button{color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) .list-row button{color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
 
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList){--list-drop-color:var(--workspace-content-gold);--list-move-color:var(--workspace-content-gold);--list-move-shadow:inset 0 0 0 3px color-mix(in srgb,var(--workspace-content-gold) 20%,transparent)}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows){--list-drop-color:var(--workspace-content-gold);--list-move-color:var(--workspace-content-gold);--list-move-shadow:inset 0 0 0 3px color-mix(in srgb,var(--workspace-content-gold) 20%,transparent)}
 
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui #pages :is(.page-tab,.phase-group-heading,button):focus-visible{outline-color:var(--workspace-content-gold)}
 
@@ -2530,7 +2540,7 @@ body.workspace-background-active .app.workspace-background-active :is(#contentPa
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#phaseMemo textarea,#phaseGroupNoteInput):focus{font-weight:400!important}
 
 /* Delete crosses keep the transparent content surface on hover, keyboard focus and press. */
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#objectList,#contentOptions) :is(.page-tab,.phase-group-heading,.object-row,.content-option-row) :is(.object-delete,.page-tab-x,.phase-group-delete,.phase-group-ungroup,.content-row-delete):enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){background:transparent!important;color:#ef7d7d!important;-webkit-text-fill-color:#ef7d7d!important;box-shadow:none!important}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#pages,#phaseMasters,#sequencePlaylistRows,#objectList,#contentOptions) :is(.page-tab,.phase-group-heading,.object-row,.content-option-row) :is(.object-delete,.page-tab-x,.phase-group-delete,.phase-group-ungroup,.content-row-delete):enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){background:transparent!important;color:#ef7d7d!important;-webkit-text-fill-color:#ef7d7d!important;box-shadow:none!important}
 
 body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#phaseMemo textarea,#phaseGroupNoteInput)::placeholder{font-weight:400}
 
@@ -2601,12 +2611,12 @@ body.workspace-background-active .app.workspace-background-active :is(#objectLay
 body.workspace-background-active .app.workspace-background-active :is(#inspector,#objectList) .object-state-control :is(svg,svg *){color:inherit!important;stroke:currentColor!important}
 
 /* Group disclosure controls share ink, hover and a fixed-size arrow in both lists. */
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-lists) :is(#pages,#phaseMasters,#objectList) .list-group-disclosure{cursor:pointer;background:transparent!important;border:0!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
-body.workspace-background-active .app.workspace-background-active :is(#pages,#phaseMasters) .phase-group-heading:not(.group-expanded)::before{content:"";position:absolute;left:-1px;right:-1px;top:-1px;height:calc(100% + 2px);box-sizing:border-box;border:1px solid var(--workspace-frame);border-radius:6px;background:none;pointer-events:none;z-index:2}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-lists) :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) .list-group-disclosure{cursor:pointer;background:transparent!important;border:0!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
+body.workspace-background-active .app.workspace-background-active :is(#pages,#phaseMasters,#sequencePlaylistRows) .phase-group-heading:not(.group-expanded)::before{content:"";position:absolute;left:-1px;right:-1px;top:-1px;height:calc(100% + 2px);box-sizing:border-box;border:1px solid var(--workspace-frame);border-radius:6px;background:none;pointer-events:none;z-index:2}
 
 /* Retain the original desktop text / phone SVG appearance; stabilize only the arrow slot. */
-@media(min-width:851px){body.workspace-background-active .app.workspace-background-active :is(#pages,#phaseMasters,#objectList) :is(.phase-group-disclosure-text,.group-disclosure-text){box-sizing:border-box;width:18px;min-width:18px;height:22px;line-height:22px;text-align:center;margin-inline:auto}}
-body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-lists) :is(#pages,#phaseMasters,#objectList) .list-group-disclosure :is(span,svg,svg *){color:inherit!important;-webkit-text-fill-color:inherit!important}
+@media(min-width:851px){body.workspace-background-active .app.workspace-background-active :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) :is(.phase-group-disclosure-text,.group-disclosure-text){box-sizing:border-box;width:18px;min-width:18px;height:22px;line-height:22px;text-align:center;margin-inline:auto}}
+body.workspace-background-active .app.workspace-background-active :is(#contentPanel,.workspace-theme-lists) :is(#pages,#phaseMasters,#objectList,#sequencePlaylistRows) .list-group-disclosure :is(span,svg,svg *){color:inherit!important;-webkit-text-fill-color:inherit!important}
 
 /* A standalone disclosure owns both its frame and its inner action surface.
    Keep the frame/base identical to wrapped headings; paint hover only inside it. */
@@ -2702,7 +2712,7 @@ body.phase-master-editing .app.workspace-background-active #fieldGuideEditor :is
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor .guide-properties-body .btn{background:transparent!important;color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important;border-color:var(--workspace-frame)!important}
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor .guide-properties-body .btn:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed,[aria-pressed=true]){background:var(--workspace-control-hover)!important;border-color:var(--workspace-frame)!important}
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor input:is([type=range],[type=checkbox],[type=radio]){accent-color:var(--workspace-content-gold)}
-body.phase-master-editing .app.workspace-background-active #phaseMasterListPanel .master-list-heading{background:transparent!important;border:0!important;color:inherit!important;-webkit-text-fill-color:inherit!important}
+body.phase-master-editing .app.workspace-background-active .static-phase-list-panel .master-list-heading{background:transparent!important;border:0!important;color:inherit!important;-webkit-text-fill-color:inherit!important}
 body.phase-master-editing .app.workspace-background-active :is(#guideEditorTitle,#selectionTitle,#toggleContent){color:var(--workspace-title-ink)!important;-webkit-text-fill-color:var(--workspace-title-ink)!important}
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor .guide-editor-heading :is(button,.board-zoom-group,svg,span){color:var(--workspace-title-ink)!important;-webkit-text-fill-color:var(--workspace-title-ink)!important;border-color:var(--workspace-title-frame)!important;background:transparent!important}
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor .guide-editor-heading button:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active){background:var(--workspace-control-hover)!important}
@@ -2715,7 +2725,7 @@ body.phase-master-editing .app.workspace-background-active #fieldGuideEditor .gu
 
 /* All field sections share the same heading DOM and dimensions. */
 #fieldGuideEditor .guide-section-heading{position:relative;margin:0;padding:0;font:inherit}
-body.phase-master-editing .app.workspace-background-active #phaseMasterListPanel .master-list-heading{height:100%;min-height:0}
+body.phase-master-editing .app.workspace-background-active .static-phase-list-panel .master-list-heading{height:100%;min-height:0}
 
 /* Transparent layout borders must not inset the visible shared outline. */
 body.phase-master-editing .app.workspace-background-active #fieldGuideEditor .guide-section-heading{background-clip:border-box!important}
@@ -2844,44 +2854,53 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .motion-layout-active .right>.layer-group{position:relative;display:flex;flex-direction:column;height:100%;min-height:0}
  .layout.motion-layout-active .right .layer-group>.right-group-body#objectLayerPanel{position:absolute!important;inset:36px 0 0;opacity:0;pointer-events:none}
  .motion-layout-active.layout>.left :is(.tool,.icon-choice,#builtinFieldMarkers):disabled{opacity:.45;cursor:not-allowed}
- .motion-workspace{display:flex;flex:1 1 0;flex-direction:column;gap:var(--pane-resize-gap,6px);min-width:0;min-height:0;padding:var(--desktop-phase-pane-inset,8px);color:var(--workspace-content-ink,#17212c)}
+ .motion-workspace{display:grid;flex:1 1 0;grid-template-columns:minmax(0,1fr) var(--desktop-phase-sidebar-width,252px);grid-template-rows:minmax(160px,1fr) 6px var(--motion-timeline-height,341px);column-gap:10px;row-gap:var(--pane-resize-gap,6px);min-width:0;min-height:0;padding:var(--desktop-phase-pane-inset,8px);color:var(--workspace-content-ink,#17212c)}
  .motion-workspace[hidden]{display:none}
  .board-display-toolbar>.motion-toolbar-disabled,.board-display-toolbar .motion-toolbar-disabled{opacity:.45;filter:none!important;pointer-events:none}
  .motion-content-disabled{opacity:.45;pointer-events:none}
- .motion-canvas-area{display:grid;grid-template-columns:minmax(0,1fr) var(--desktop-phase-sidebar-width,252px);grid-template-rows:minmax(0,1fr) auto;column-gap:10px;flex:1 1 0;min-width:0;min-height:160px}
- .motion-sidebar{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0}
+ .motion-canvas-area{grid-column:1;grid-row:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;column-gap:10px;flex:1 1 0;min-width:0;min-height:160px}
+ .motion-sidebar{grid-column:2;grid-row:1/4;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0}
  .motion-sidebar>.motion-properties{flex:1 1 0}
  .motion-playback{display:flex;flex:none;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
- .motion-playback-buttons{display:flex;align-items:center;gap:8px}
- .motion-playback [data-motion-play]{flex:0 0 100px;width:100px;min-width:100px;max-width:100px}
+ .motion-playback-buttons{display:flex;align-items:center;gap:4px;width:100%;min-width:0}
+.motion-playback [data-motion-scope]{flex:1;min-width:0;padding:3px 8px}
+.motion-playback [data-motion-speed]{flex:0 0 44px;width:44px;min-width:44px;height:28px;padding:0 4px}
+.motion-seek-container{position:relative;width:100%;min-width:0;display:flex;align-items:center}
+.motion-seek-boundaries{position:absolute;inset:0 8px;pointer-events:none}
+.motion-seek-boundary{position:absolute;top:50%;width:1px;height:16px;transform:translate(-50%,-50%);background:var(--workspace-content-ink,#33445f);pointer-events:none}
+.motion-playback [data-motion-seek]{width:100%;margin:2px 0;accent-color:var(--workspace-content-ink,#33445f)}
+ .motion-playback [data-motion-play],.motion-playback [data-motion-rewind]{flex:0 0 28px;width:28px;min-width:28px;max-width:28px;height:28px;padding:4px}
  .motion-playback .btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;padding:0 8px;font:inherit;font-size:14px;white-space:nowrap}
  .motion-playback [data-motion-rewind]{min-width:28px;padding:5px}
  .motion-playback .btn>svg{display:block;flex:none;fill:currentColor;pointer-events:none}
  .motion-canvas-viewport{grid-column:1;grid-row:1/3;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;overflow:hidden}
  .motion-preview{flex:none;touch-action:none}
  .motion-preview.motion-list-drop-target{outline:2px solid var(--workspace-content-ink,var(--blue,#4769b3));outline-offset:2px}
- .motion-bottom{position:relative;display:flex;flex-direction:column;gap:6px;flex:0 0 var(--motion-timeline-height,calc(var(--panel-heading-height,36px) + 252px + 36px + 2px + var(--motion-scrollbar-height,15px)));min-width:0;min-height:0}
- .motion-bottom>.motion-playback{position:absolute;left:0;bottom:calc(100% + 2 * var(--pane-resize-gap,6px) + 6px);z-index:4}
+ .motion-timeline-resize{grid-column:1;grid-row:2}
+ .motion-bottom{grid-column:1;grid-row:3;position:relative;display:flex;flex-direction:column;gap:6px;flex:0 0 var(--motion-timeline-height,calc(var(--panel-heading-height,36px) + 252px + 36px + 2px + var(--motion-scrollbar-height,15px)));min-width:0;min-height:0}
  .motion-bottom>.motion-timeline{flex:1 1 0}
  .motion-timeline{position:relative}
- .motion-timeline::before{content:'';position:absolute;right:0;top:0;width:var(--motion-vertical-scrollbar,0px);height:var(--panel-heading-height,36px);background:var(--motion-heading,#eef2f7);pointer-events:none;z-index:5}
- .motion-timeline-heading-line{position:absolute;left:0;right:0;top:calc(var(--panel-heading-height,36px) - 1px);height:1px;background:var(--workspace-frame,#d0d4da);pointer-events:none;z-index:8}
- .motion-timeline-header{position:relative;z-index:5;flex:none;height:var(--panel-heading-height,36px);overflow:hidden;margin-right:var(--motion-vertical-scrollbar,0px)}
+ .motion-timeline-header{position:relative;z-index:5;flex:none;height:var(--panel-heading-height,36px);overflow:hidden;margin-right:var(--motion-vertical-scrollbar,0px);border-bottom:1px solid var(--workspace-frame,#d0d4da)}
  #motionWorkspace .motion-row-clip{position:absolute;z-index:2;height:24px;min-height:24px;min-width:0;margin:0;padding:0;border:1px solid var(--motion-clip-frame,var(--motion-band-color,#3578c8))!important;box-shadow:none!important;border-radius:0;background:var(--motion-clip-surface,#dbe5f4)!important;color:var(--workspace-content-ink,#33445f)!important;cursor:grab;touch-action:none;overflow:visible}
  body.workspace-background-active #motionWorkspace{--motion-clip-surface:color-mix(in srgb,var(--workspace-content-ink,#f0f8fc) 30%,transparent);--motion-clip-active-surface:color-mix(in srgb,var(--workspace-content-ink,#f0f8fc) 40%,transparent);--motion-clip-frame:color-mix(in srgb,var(--workspace-content-ink,#f0f8fc) 75%,transparent)}
  #motionWorkspace .motion-row-clip .motion-clip-name{display:block;position:absolute;top:50%;transform:translateY(-50%);left:10px;right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:11px;text-align:left;pointer-events:none;opacity:.85}
  #motionWorkspace .motion-row-clip:hover{background:var(--motion-clip-active-surface,#b9cce8)!important}
  #motionWorkspace .motion-row-clip.motion-clip-selected{outline:1px solid var(--workspace-content-ink,#4769b3);outline-offset:0;background:var(--motion-clip-active-surface,#b9cce8)!important}
  #motionWorkspace .motion-timeline-caption{display:flex;align-items:center;justify-content:space-between;gap:4px}
- #motionWorkspace .motion-clip-tools{position:relative;z-index:11;display:flex;align-items:center;gap:6px;flex:none;min-height:36px;height:36px;padding:4px 8px;border-bottom:1px solid var(--workspace-frame,#d0d4da);background:transparent;cursor:default}
- #motionWorkspace .motion-clip-tool{display:inline-flex;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;flex:0 0 60px;width:60px;min-width:0;max-width:60px;min-height:26px;height:26px;padding:2px 5px;font:inherit;white-space:nowrap}
- #motionWorkspace .motion-clip-tool-shape{display:block;flex:none;box-sizing:border-box;width:24px;height:12px;border:1px solid var(--motion-clip-frame,var(--workspace-content-ink,#4769b3));border-radius:0;background:var(--motion-clip-surface,#dbe5f4);pointer-events:none}
- #motionWorkspace .motion-clip-tool svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;flex:none}
+ #motionWorkspace .motion-clip-tools{position:relative;z-index:11;display:flex;align-items:center;gap:6px;min-width:0;height:100%;margin:0;padding:0 12px 0 calc(12px - .5px);border:0;background:transparent;cursor:default}
+ #motionWorkspace .motion-clip-tool{display:inline-grid;grid-template-columns:56px 16px;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;flex:0 0 96px;width:96px;min-width:0;max-width:96px;min-height:26px;height:26px;padding:2px 5px;font:inherit;white-space:nowrap}
+ #motionWorkspace .motion-clip-tool-label{min-width:0;text-align:center}
+ #motionWorkspace .motion-clip-tool svg{display:block;margin:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;flex:none}
  #motionWorkspace [data-motion-band-add]{cursor:grab;touch-action:none}
  #motionWorkspace .motion-clip-placement{pointer-events:none!important;border-style:dashed!important;z-index:4}
  #motionWorkspace .motion-clip-placement-invalid{border-color:#c54848!important;background:#b4231826!important}
  #motionWorkspace .motion-clip-trash-target{outline:2px solid #c54848;outline-offset:1px}
  .motion-start-handle>[data-band-edge]{position:absolute;top:-2px;bottom:-2px;width:7px;cursor:ew-resize}
+ #motionWorkspace .motion-start-handle>[data-band-edge]::after{content:'';position:absolute;top:1px;bottom:1px;width:5px;background:var(--motion-clip-tint,var(--motion-band-color,var(--workspace-content-ink,#4769b3)));opacity:0;pointer-events:none}
+ #motionWorkspace .motion-start-handle>[data-band-edge=left]::after{left:-2px}
+ #motionWorkspace .motion-start-handle>[data-band-edge=right]::after{right:-2px}
+ #motionWorkspace .motion-start-handle:hover:not(:disabled)>[data-band-edge]::after{opacity:1}
+
  #motionWorkspace .motion-start-handle.motion-band-dragging{filter:none!important;opacity:1!important}
  #motionWorkspace.motion-time-dragging .motion-start-handle{opacity:1!important}
  #motionWorkspace.motion-axis-dragging .motion-playhead-line{filter:brightness(1.13)}
@@ -2891,10 +2910,13 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .motion-start-error:empty{display:none}
  .motion-timeline::after{content:'';position:absolute;left:150px;top:var(--panel-heading-height,36px);bottom:var(--motion-scrollbar-height,15px);width:1px;transform:translateX(-50%);background:var(--workspace-frame,#d0d4da);pointer-events:none;z-index:3}
  .motion-card{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border:1px solid var(--workspace-frame,#d0d4da);border-radius:var(--panel-corner-radius,7px);background:var(--motion-surface,#fff)}
- .motion-card>h3,.motion-timeline-header>h3{height:var(--panel-heading-height,36px);min-height:var(--panel-heading-height,36px);margin:0;padding:0 11px;display:flex;align-items:center;box-sizing:border-box;font:inherit;font-weight:700;color:var(--workspace-content-ink,#33445f);background:var(--motion-heading,#eef2f7);border-bottom:1px solid var(--workspace-frame,#d0d4da)}
- .motion-timeline-header>h3{display:grid;grid-template-columns:150px calc(28px + var(--motion-time-width,1200px));align-items:stretch;padding:0;min-width:calc(178px + var(--motion-time-width,1200px));border-bottom-color:transparent}
+ .motion-card>h3{height:var(--panel-heading-height,36px);min-height:var(--panel-heading-height,36px);margin:0;padding:0 11px;display:flex;align-items:center;box-sizing:border-box;font:inherit;font-weight:700;color:var(--workspace-content-ink,#33445f);background:var(--motion-heading,#eef2f7);border-bottom:1px solid var(--workspace-frame,#d0d4da)}
+ .motion-timeline>.motion-timeline-title{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:stretch;padding:0}
+ .motion-ruler-content{display:grid;grid-template-columns:150px calc(28px + var(--motion-time-width,1200px));height:100%;min-width:calc(178px + var(--motion-time-width,1200px))}
+ .motion-ruler-spacer{position:sticky;left:0;min-width:0}
  .motion-timeline-caption{position:sticky;left:0;z-index:6;display:flex;align-items:center;gap:8px;padding:0 10px;white-space:nowrap}
- .motion-playback output{order:-1;flex:none;width:112px;text-align:left;font-size:12px;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--workspace-content-ink,inherit)}
+ #sequencePlaybackTitle{gap:6px}
+ #sequencePlaybackTitle>output{margin-left:auto;flex:none;text-align:right;font-size:12px;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--workspace-content-ink,inherit)}
  .motion-time-scale{display:flex;align-items:center;justify-content:space-between;padding:0;margin-left:12px;width:var(--motion-time-width,1200px);font-size:12px;font-weight:400}
  .motion-navigation-slot{grid-column:1;grid-row:2;min-height:34px;padding-top:6px}
  .motion-navigation-slot:empty,.motion-navigation-slot:has(>.phone-phase-navigation[hidden]){display:none}
@@ -2918,6 +2940,7 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .motion-playhead{position:absolute;left:var(--motion-time-progress,0%);top:0;bottom:0;width:14px;transform:translateX(-50%);cursor:ew-resize;z-index:4;touch-action:none}
  .motion-playhead::before{content:'';position:absolute;bottom:0;left:1px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid var(--motion-cursor-color,var(--workspace-content-ink,#4769b3))}
  .motion-time-scale{position:relative;z-index:7;cursor:default;touch-action:none}
+ .motion-time-scale[aria-disabled=true],.motion-playhead-line-viewport[inert]{opacity:.45}
  .motion-time-scale{clip-path:inset(0 -16px 0 var(--motion-scroll-x,0px))}
  .motion-timeline[data-at-start=true] .motion-time-scale{clip-path:inset(0 -16px 0 -12px)}
  .motion-time-scale>span:not(.motion-playhead){position:absolute;top:50%;transform:translate(-50%,-50%);white-space:nowrap}
@@ -2930,7 +2953,7 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  #motionWorkspace.motion-time-dragging,#motionWorkspace.motion-time-dragging *{cursor:ew-resize!important}
  #motionWorkspace:is(.motion-key-dragging,.motion-clip-pointer-drag),#motionWorkspace:is(.motion-key-dragging,.motion-clip-pointer-drag) *{cursor:grabbing!important}
  #motionWorkspace.motion-clip-drop-forbidden,#motionWorkspace.motion-clip-drop-forbidden *{cursor:not-allowed!important}
- .motion-playhead-line-viewport{position:absolute;left:150px;right:var(--motion-vertical-scrollbar,0px);top:calc(var(--panel-heading-height,36px) - 1px);bottom:var(--motion-scrollbar-height,15px);overflow:hidden;z-index:10;pointer-events:none}
+ .motion-playhead-line-viewport{position:absolute;left:150px;right:var(--motion-vertical-scrollbar,0px);top:calc(2 * var(--panel-heading-height,36px) - 1px);bottom:var(--motion-scrollbar-height,15px);overflow:hidden;z-index:10;pointer-events:none}
  .motion-playhead-line-track{position:relative;margin-left:12px;width:var(--motion-time-width,1200px);height:100%;transform:translateX(calc(0px - var(--motion-scroll-x,0px)))}
  .motion-playhead-line{position:absolute;left:var(--motion-time-progress,0%);top:0;bottom:0;width:2px;transform:translateX(-50%);background:var(--motion-cursor-color,var(--workspace-content-ink,#4769b3));cursor:ew-resize;pointer-events:auto;touch-action:none}
  #motionWorkspace .motion-keyframe{position:absolute;left:0;top:50%;display:grid;place-items:center;width:16px;height:24px;min-width:16px;min-height:24px;margin:0;padding:0;border:0;border-radius:0;background:transparent!important;color:var(--motion-band-color,var(--workspace-content-ink,#4769b3))!important;transform:translate(-50%,-50%);z-index:3;cursor:grab;touch-action:none}
@@ -2948,7 +2971,7 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  body.workspace-background-active #motionWorkspace .motion-track-row:not(.selected):hover{--motion-row-selection:linear-gradient(#d8efff26,#d8efff26)}
  .motion-track:after{content:'';position:absolute;left:-12px;right:0;top:50%;transform:translateY(-50%);height:1px;background:var(--workspace-frame,#b8cbe3);pointer-events:none}
  .motion-properties-body{flex:1 1 0;margin:8px 0 8px 8px;padding:0 calc(12px + var(--desktop-scroll-clearance,8px)) 0 0;overflow:auto;min-height:0;scrollbar-gutter:stable}
- :is(.motion-fields,.motion-band-fields)[hidden]{display:none}
+ :is(.motion-fields,.motion-band-fields,.motion-position-fields,.motion-fields>label)[hidden]{display:none}
  :is(.motion-fields,.motion-band-fields,.motion-appearance)>label,.motion-coordinates label{display:grid;gap:4px;font-size:12px;margin-top:9px}
  #motionWorkspace .motion-band-fields>label:first-child{margin-top:0}
  .motion-appearance[hidden],.motion-appearance>label[hidden]{display:none}
@@ -2958,7 +2981,8 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .right .board-title-row .board-display-toolbar>#motionToggle{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;width:112px;min-width:112px;padding:0 6px;gap:4px;white-space:nowrap;font-size:14px;font-weight:700}
  #motionToggle>svg{flex:none}
  .motion-workspace .hint{font-size:12px;color:var(--workspace-content-muted,#64748b)}
- .motion-no-objects{margin:12px}
+ .motion-timeline-hint{position:absolute;z-index:6;top:calc(2 * var(--panel-heading-height,36px) + 8px);left:172px;right:calc(var(--motion-vertical-scrollbar,0px) + 12px);margin:0;line-height:18px;font-weight:400;pointer-events:none}
+ .motion-timeline-hint[hidden]{display:none}
  body.workspace-background-active #motionWorkspace{--motion-surface:var(--workspace-inner-overlay,rgba(0,0,0,.2));--motion-heading:var(--workspace-title-bg,rgba(27,42,55,.65))}
  .motion-object-name{display:block;overflow-wrap:anywhere;font-size:13px}
 }
@@ -2987,4 +3011,28 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
 
 
  #motionWorkspace .motion-clip-grouped>.motion-clip-name{padding-right:22px}
+}
+
+/* Customization and its independent image switch share the header menu items. */
+#headerActions>.workspace-customize-row{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:2px;min-width:0}
+#workspaceCustomizeRow>.workspace-background-toggle{display:flex!important;align-items:center!important;justify-content:center!important;gap:0;padding:4px!important;text-align:center!important}
+#workspaceCustomizeRow>.workspace-background-toggle>svg{display:block;width:18px;height:18px;margin:0;pointer-events:none}
+#workspaceCustomizeRow>.workspace-background-toggle[aria-checked="true"]{background:var(--press-bg,var(--blue))!important;color:var(--press-fg,#fff)!important;-webkit-text-fill-color:var(--press-fg,#fff)!important}
+#workspaceCustomizeRow>.workspace-background-toggle:disabled{opacity:.4}
+
+/* Playlist-specific layout only; frame, heading, rows and actions use the shared panel. */
+.sequence-playlist,.sequence-playback-panel{display:none}
+@media(min-width:851px){
+ .motion-layout-active #contentPanel>:not(.content-select-row):not(.sequence-playlist){display:none!important}
+ body .app>.layout.motion-layout-active #contentPanel:has(>#sequencePlaylist)>#phasePropertyResize{display:none!important}
+ .motion-layout-active #contentPanel>.sequence-playlist{display:flex!important;flex:1 1 0!important;flex-direction:column;min-height:0}
+ #motionWorkspace .motion-sidebar>.sequence-playback-panel{display:flex;flex:none}
+ #sequencePlaybackBody{display:block;flex:none;padding:8px}
+ #sequencePlaybackPanel .motion-playback{padding:2px 0;gap:6px}
+ #sequencePlaylist>.page-list-panel{flex:1 1 0;min-height:0}
+ #sequencePlaylist .page-list-box{flex:1 1 0;min-height:0}
+ #sequencePlaylistRows{flex:1 1 0;min-height:0;overflow:auto;scrollbar-gutter:stable}
+ .sequence-playlist-hint{font-size:12px;color:var(--workspace-content-ink,#64748b);flex:none;margin:0;padding:0 10px 8px 0;line-height:1.5;pointer-events:none}
+ .sequence-playlist-hint[hidden]{display:none!important}
+ .sequence-playlist-add-menu{max-height:min(60vh,420px);overflow:auto}
 }
