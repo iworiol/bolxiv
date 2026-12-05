@@ -108,7 +108,7 @@
  const selectionKey=()=>JSON.stringify([activeContent,data.page,selectedIds]);
  let previousSelection=selectionKey(),inspectorCache=null;
  renderInspector=function(){
-  const host=document.getElementById('inspector'),items=current().filter(o=>selectedIds.includes(o.id)),viewKey=JSON.stringify([selected,selectedIds,items,boardReadOnly,phaseComparisonActive(),data.activePhaseGroup,!!window.Bolxiv?.pngPreview?.active,individualGroupSelectionActive(),stage.clientWidth,stage.clientHeight]);
+  const host=document.getElementById('inspector'),items=current().filter(o=>selectedIds.includes(o.id)),viewKey=JSON.stringify([selected,selectedIds,items,boardReadOnly,phaseComparisonActive(),data.activePhaseGroup,!!window.Bolxiv?.pngPreview?.active,individualGroupSelectionActive(),items.length?stage.clientWidth:0,items.length?stage.clientHeight:0]);
   if(document.getElementById('userPresetManager')?.hidden!==false&&!individualGroupSelectionActive()&&inspectorCache?.owner===data&&inspectorCache.page===current()&&inspectorCache.key===viewKey&&items.every((o,i)=>inspectorCache.items[i]===o)&&!host.contains(document.activeElement)&&host.innerHTML===inspectorCache.html&&inspectorCache.inputs.every(({node,value,checked})=>node.value===value&&node.checked===checked)){sync(host);return}
   const key=selectionKey(),preserve=key===previousSelection,positions=[];
   if(preserve){for(let node=document.getElementById('inspector');node;node=node.parentElement)positions.push({node,top:node.scrollTop,left:node.scrollLeft})}
@@ -164,7 +164,7 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
  function noteIndex(){return outputNoteEditing()&&selectedPhaseIndexes.includes(outputNoteIndex)?outputNoteIndex:data.page}
  notePhase.addEventListener('change',()=>{window.Bolxiv?.pngPreview?.flushNoteRefresh();session=null;outputNoteIndex=Number(notePhase.value);sync();input.scrollTop=0});
  const reading=document.createElement('div');reading.className='phase-memo-reading';reading.hidden=true;input.after(reading);
- let session=null,restorePropertiesAfterMemo=false,phoneReading=false,phoneNoteOpen=false;
+ let session=null,restorePropertiesAfterMemo=false,phoneReading=false,phoneNoteOpen=false,noteScrollFrame=0;
  let lastNoteContent=activeContent,lastNotePage=data.page,lastNoteGroup=data.activePhaseGroup,groupMemoState=null;
  function sync(){
   const phaseChanged=lastNoteContent!==activeContent||lastNotePage!==data.page||lastNoteGroup!==data.activePhaseGroup;
@@ -194,7 +194,7 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
   input.hidden=readingOnly;reading.hidden=!readingOnly;
   const compareMemos=desktop.matches&&phaseComparisonActive()&&!outputEditing;
   const memoKey=JSON.stringify(compareMemos?selectedPhaseIndexes.map(index=>[index,data.pageNames[index],data.pageNotes?.[index]||'']):[value]);
-  if(reading.dataset.memoKey!==memoKey){
+  if(readingOnly&&reading.dataset.memoKey!==memoKey){
    const scroll=reading.scrollTop;reading.replaceChildren();reading.classList.toggle('memo-empty',!compareMemos&&!value.trim());
    if(compareMemos){
     for(const index of selectedPhaseIndexes){
@@ -208,7 +208,7 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
    reading.dataset.memoKey=memoKey;reading.scrollTop=scroll;
   }
   if(input.value!==value)input.value=value;
-  if(phaseChanged){reading.scrollTop=0;input.scrollTop=0}
+  if(phaseChanged){cancelAnimationFrame(noteScrollFrame);noteScrollFrame=requestAnimationFrame(()=>{noteScrollFrame=0;(reading.hidden?input:reading).scrollTop=0})}
   input.readOnly=groupSelected||(boardReadOnly&&!window.Bolxiv?.pngPreview?.active)||(phaseComparisonActive()&&!outputEditing);
   input.setAttribute('aria-label','フェーズ'+String(index+1).padStart(2,'0')+'のノート');
   phase.textContent=String(index+1).padStart(2,'0')+' '+(data.pageNames[index]||'');phase.title=phase.textContent;
@@ -301,14 +301,16 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
  if(currentTool==='phase'||currentTool==='memo')currentTool='object';
  const contentResize=document.getElementById('phasePropertyResize'),contentList=phaseListButton.closest('.page-controls');contentResize.classList.add('pane-height-resize');
  let contentShare=Number.isFinite(viewSettings.desktopContentPhaseShare)?Math.max(.1,Math.min(.9,viewSettings.desktopContentPhaseShare)):.5,contentGesture=null;
- function updateContentSplit(){if(!active)return;const open=(data.activePhaseGroup?(document.querySelector('#phaseMasterGroupProperties>.accordion-toggle')?.getAttribute('aria-expanded')!=='false'&&groupPanelOpen):(document.querySelector('#phaseMasterAssignment>.accordion-toggle')?.getAttribute('aria-expanded')!=='false'&&phasePanelOpen))&&phaseListButton.getAttribute('aria-expanded')==='true';contentResize.setAttribute('aria-disabled',String(!open));if(!open){contentList.style.removeProperty('flex');return}const available=contentList.getBoundingClientRect().height+(document.getElementById(data.activePhaseGroup?'phaseMasterGroupProperties':'phaseMasterAssignment')||contentPhasePanel).getBoundingClientRect().height;if(available<=0)return;const height=Math.max(100,Math.min(available-180,available*contentShare));contentList.style.setProperty('flex','0 0 '+height+'px','important');contentResize.setAttribute('aria-valuemin','10');contentResize.setAttribute('aria-valuemax','90');contentResize.setAttribute('aria-valuenow',String(Math.round(contentShare*100)))}
+ let contentSplitFrame=0,lastContentSplitState=null;
+ function scheduleContentSplit(){if(contentSplitFrame)return;contentSplitFrame=requestAnimationFrame(()=>{contentSplitFrame=0;updateContentSplit()})}
+ function updateContentSplit(){if(!active)return;const open=(data.activePhaseGroup?(document.querySelector('#phaseMasterGroupProperties>.accordion-toggle')?.getAttribute('aria-expanded')!=='false'&&groupPanelOpen):(document.querySelector('#phaseMasterAssignment>.accordion-toggle')?.getAttribute('aria-expanded')!=='false'&&phasePanelOpen))&&phaseListButton.getAttribute('aria-expanded')==='true';contentResize.setAttribute('aria-disabled',String(!open));if(!open){contentList.style.removeProperty('flex');return}const available=contentList.getBoundingClientRect().height+(document.getElementById(data.activePhaseGroup?'phaseMasterGroupProperties':'phaseMasterAssignment')||contentPhasePanel).getBoundingClientRect().height;if(available<=0)return;const height=Math.max(100,Math.min(available-180,available*contentShare));const flex='0 0 '+height+'px';if(contentList.style.getPropertyValue('flex')!==flex)contentList.style.setProperty('flex',flex,'important');contentResize.setAttribute('aria-valuemin','10');contentResize.setAttribute('aria-valuemax','90');contentResize.setAttribute('aria-valuenow',String(Math.round(contentShare*100)))}
  contentResize.addEventListener('pointerdown',event=>{if(!active||phaseListButton.getAttribute('aria-expanded')!=='true'||!(data.activePhaseGroup?groupPanelOpen:phasePanelOpen)||event.button!==0)return;event.preventDefault();contentGesture={id:event.pointerId,y:event.clientY,height:contentList.getBoundingClientRect().height,total:contentList.getBoundingClientRect().height+(document.getElementById(data.activePhaseGroup?'phaseMasterGroupProperties':'phaseMasterAssignment')||contentPhasePanel).getBoundingClientRect().height};contentResize.setPointerCapture(event.pointerId);contentResize.classList.add('resizing')});
  contentResize.addEventListener('pointermove',event=>{if(!contentGesture||event.pointerId!==contentGesture.id)return;contentShare=Math.max(.1,Math.min(.9,(contentGesture.height+event.clientY-contentGesture.y)/contentGesture.total));rememberViewSetting('desktopContentPhaseShare',contentShare);updateContentSplit()});
  for(const name of ['pointerup','pointercancel','lostpointercapture'])contentResize.addEventListener(name,()=>{contentGesture=null;contentResize.classList.remove('resizing')});
  contentResize.addEventListener('keydown',event=>{if(!active||phaseListButton.getAttribute('aria-expanded')!=='true'||!(data.activePhaseGroup?groupPanelOpen:phasePanelOpen)||!['ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();contentShare=Math.max(.1,Math.min(.9,contentShare+(event.key==='ArrowDown'?.02:-.02)));rememberViewSetting('desktopContentPhaseShare',contentShare);updateContentSplit()});
- window.addEventListener('phase-properties-toggle',updateContentSplit);
- new ResizeObserver(()=>updateContentSplit()).observe(document.getElementById('contentPanel'));
- new MutationObserver(()=>updateContentSplit()).observe(phaseListButton,{attributes:true,attributeFilter:['aria-expanded']});
+ window.addEventListener('phase-properties-toggle',scheduleContentSplit);
+ new ResizeObserver(scheduleContentSplit).observe(document.getElementById('contentPanel'));
+ new MutationObserver(scheduleContentSplit).observe(phaseListButton,{attributes:true,attributeFilter:['aria-expanded']});
  const phaseTitle=document.createElement('button');phaseTitle.type='button';phaseTitle.id='desktopPhasePanelTitle';phaseTitle.className='desktop-phase-panel-title';
  const phaseSwitch=document.createElement('button');phaseSwitch.type='button';phaseSwitch.id='desktopPhaseSwitch';phaseSwitch.className='desktop-phase-switch';phaseSwitch.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-4-4M20 16H4l4 4"/></svg>';
  const phaseCollapse=document.createElement('button');phaseCollapse.type='button';phaseCollapse.id='desktopPhaseSectionToggle';phaseCollapse.className='desktop-phase-collapse';
@@ -326,7 +328,8 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
   for(const button of [phaseTitle,phaseCollapse])button.disabled=false;
   phaseSwitch.disabled=!!window.Bolxiv?.pngPreview?.active;
   if(active){contentPhasePanel.hidden=false;phase.hidden=!group&&(!open||selectedPhaseTool!=='phase'||readingMode);memo.hidden=group||!open||(selectedPhaseTool!=='memo'&&!readingMode);phase.classList.toggle('is-open',!phase.hidden);memo.classList.toggle('is-open',!memo.hidden);phaseBody.hidden=phase.hidden||!open;phaseBody.classList.toggle('hidden',phaseBody.hidden);phaseBody.style.display=phaseBody.hidden?'none':'flex';memo.open=!memo.hidden;phaseButton.setAttribute('aria-expanded',String(!phaseBody.hidden))}
-  updateContentSplit();
+  const splitState=[active,group,open,selectedPhaseTool,readingMode,phaseListButton.getAttribute('aria-expanded')].join('|');
+  if(splitState!==lastContentSplitState){lastContentSplitState=splitState;scheduleContentSplit()}
  }
  function togglePhasePanel(){if(active){phasePanelOpen=!phasePanelOpen;rememberViewSetting('desktopContentPhaseExpanded',phasePanelOpen);syncPhaseHeading()}}
  bindPanelHeadingActions({surface:phaseHeading,title:phaseTitle,collapse:phaseCollapse,change:phaseSwitch,propertyClicks:true,onToggle:togglePhasePanel,canSwitch:()=>active,onSwitch:()=>{selectedPhaseTool=selectedPhaseTool==='phase'?'memo':'phase';rememberViewSetting('desktopPhasePanelTab',selectedPhaseTool);syncPhaseHeading()}});

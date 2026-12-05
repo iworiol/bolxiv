@@ -800,7 +800,8 @@
   if(rect.top<top)list.scrollTop+=rect.top-top;
   else if(rect.bottom>bottom)list.scrollTop+=rect.bottom-bottom;
  }
- const beforeSelect=selectPhase;selectPhase=function(...args){data.activePhaseGroup=null;const result=beforeSelect(...args);revealSelectedPhase();return result};
+ let revealPhaseFrame=0;
+ const beforeSelect=selectPhase;selectPhase=function(...args){data.activePhaseGroup=null;const result=beforeSelect(...args);cancelAnimationFrame(revealPhaseFrame);revealPhaseFrame=requestAnimationFrame(()=>{revealPhaseFrame=0;revealSelectedPhase()});return result};
  function arrangeGroups(){
   normalizePhaseGroups(data);
   const order=[],seen=new Set();

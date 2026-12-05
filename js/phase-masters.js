@@ -25,10 +25,10 @@ window.Bolxiv.phaseMasters=(()=>{
   if(typeof result.pageFieldImageIds!=='string')throw Error('フィールドの画像参照が不正です');return result;
  }
  function newMaster(name,value,groupId=null){const item={id:createObjectId(),name:String(name||'新規フィールド'),settings:clean(value)};if(masterGroups.some(g=>g.id===groupId))item.groupId=groupId;masters.push(item);writeUnits(units());return item}
- function ensure(board,legacy=false){
+ function ensure(board,legacy=false,currentOnly=false){
   if(board===editorBoard)return;
   if(!Array.isArray(board.pageMasterIds))board.pageMasterIds=board.pages.map((_,i)=>legacy?newMaster((board.title||'コンテンツ')+'／'+(board.pageNames?.[i]||'フェーズ'+(i+1)),settings(board,i)).id:INITIAL);
-  board.pageMasterIds=board.pages.map((_,i)=>get(board.pageMasterIds[i]).id);apply(board);
+  board.pageMasterIds=board.pages.map((_,i)=>get(board.pageMasterIds[i]).id);if(currentOnly)put(board,board.page,get(board.pageMasterIds[board.page]).settings);else apply(board);
  }
  function apply(board){if(board===editorBoard)return;for(let i=0;i<board.pages.length;i++)put(board,i,get(board.pageMasterIds?.[i]).settings)}
  function stripped(board){const result=clone(board);delete result.page;for(const key of keys)delete result[key];delete result.boardShape;delete result.layoutColor;delete result.fieldBackgroundColor;return result}
@@ -103,12 +103,13 @@ window.Bolxiv.phaseMasters=(()=>{
  }
  function enter(){
   if(active||boardReadOnly||window.Bolxiv.pngPreview?.active)return;commitPendingHistory();flushScheduledBoardSave();
-  returnState={data,selected,ids:selectedIds.slice(),phases:selectedPhaseIndexes.slice(),history,future,scrolls:[...document.querySelectorAll('#pages,#contentPanel,.battle,#boardViewport')].map(node=>[node,node.scrollTop,node.scrollLeft]),contentExpanded:document.getElementById('toggleContent').getAttribute('aria-expanded'),phonePane:document.querySelector('.layout').dataset.phonePane,phoneOpen:document.querySelector('.layout').classList.contains('phone-content-open')};
+  const sequence=window.Bolxiv.motion?.suspendForField();
+  returnState={sequence,data,selected,ids:selectedIds.slice(),phases:selectedPhaseIndexes.slice(),history,future,scrolls:[...document.querySelectorAll('#pages,#contentPanel,.battle,#boardViewport')].map(node=>[node,node.scrollTop,node.scrollLeft]),contentExpanded:document.getElementById('toggleContent').getAttribute('aria-expanded'),phonePane:document.querySelector('.layout').dataset.phonePane,phoneOpen:document.querySelector('.layout').classList.contains('phone-content-open')};
   document.dispatchEvent(new Event('menu-context-changing'));active=true;if(document.getElementById('toggleContent').getAttribute('aria-expanded')==='false')document.getElementById('toggleContent').click();document.body.classList.add('phase-master-editing');showSelected();
  }
  function leave(){
   if(!active)return;document.dispatchEvent(new Event('menu-context-changing'));commit();window.Bolxiv.fieldGuideEditor?.close();active=false;editorBoard=null;document.body.classList.remove('phase-master-editing');data=returnState.data;selected=returnState.selected;selectedIds=returnState.ids;selectedPhaseIndexes=returnState.phases;history=returnState.history;future=returnState.future;phaseSelectionOwner=data;
-  renderAndSave();const layout=document.querySelector('.layout');layout.dataset.phonePane=returnState.phonePane;layout.classList.toggle('phone-content-open',returnState.phoneOpen);for(const [node,top,left]of returnState.scrolls){node.scrollTop=top;node.scrollLeft=left}if(document.getElementById('toggleContent').getAttribute('aria-expanded')!==returnState.contentExpanded)document.getElementById('toggleContent').click();refreshUI();returnState=null;
+  renderAndSave();const layout=document.querySelector('.layout');layout.dataset.phonePane=returnState.phonePane;layout.classList.toggle('phone-content-open',returnState.phoneOpen);for(const [node,top,left]of returnState.scrolls){node.scrollTop=top;node.scrollLeft=left}if(document.getElementById('toggleContent').getAttribute('aria-expanded')!==returnState.contentExpanded)document.getElementById('toggleContent').click();refreshUI();const sequence=returnState.sequence;returnState=null;window.Bolxiv.motion?.resumeFromField(sequence);
  }
  function select(id){if(!active)return;commit();selectedGroupId=null;selectedId=get(id).id;const group=masterGroups.find(g=>g.id===get(id).groupId);if(group)group.collapsed=false;showSelected()}
  function add(copy=false){record();const source=copy?get(selectedId).settings:defaults,groupId=selectedGroupId||get(selectedId).groupId;const item=newMaster(copy?get(selectedId).name+' コピー':'新規フィールド',source,groupId);selectedGroupId=null;selectedId=item.id;const group=masterGroups.find(g=>g.id===groupId);if(group)group.collapsed=false;showSelected();persist()}
@@ -203,7 +204,7 @@ window.Bolxiv.initializePhaseMasterUI=()=>{
  toggle.id='phaseMasterModeToggle';toggle.type='button';toggle.className='btn iconbtn content-history-button';toggle.title='フィールドへ切り替え';toggle.setAttribute('aria-label',toggle.title);toggle.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h15l-4-4M20 17H5l4 4"/></svg>';heading.insertBefore(toggle,heading.children[1]||null);toggle.onclick=()=>pm.active?pm.leave():openUsedField();
  function sizeModeTitle(){const title=$('#toggleContent'),style=getComputedStyle(title),probe=document.createElement('span');probe.textContent='フィールド';Object.assign(probe.style,{position:'absolute',visibility:'hidden',whiteSpace:'pre',font:style.font,letterSpacing:style.letterSpacing});document.body.append(probe);let width=0;for(const label of ['コンテンツ','フィールド']){probe.textContent=label;width=Math.max(width,probe.getBoundingClientRect().width)}heading.style.setProperty('--mode-title-width',Math.ceil(width+(parseFloat(style.paddingLeft)||0)+(parseFloat(style.borderLeftWidth)||0)+(parseFloat(style.borderRightWidth)||0))+'px');probe.remove();masterRowsCache=null}sizeModeTitle();document.fonts.ready.then(sizeModeTitle);window.addEventListener('resize',sizeModeTitle);
 
- const listPanel=document.createElement('section');listPanel.id='phaseMasterListPanel';listPanel.className='page-controls';listPanel.innerHTML='<div class="phase-heading-row"><div class="master-list-heading" id="phaseMasterListToggle">フィールドリスト</div><div class="phase-heading-actions"><button class="page page-add" id="addPhaseMaster" title="フィールドを追加" aria-label="フィールドを追加">＋</button><button class="page page-add page-copy" id="duplicatePhaseMaster" title="フィールドを複製" aria-label="フィールドを複製"></button></div></div><div class="page-list-panel" id="phaseMasterRowsPanel"><div class="page-list-box"><div class="page-tabs" id="phaseMasters"></div></div></div>';
+ const {section:listPanel}=createStaticPanel({id:'phaseMasterListPanel',title:'フィールドリスト',titleId:'phaseMasterListToggle',bodyId:'phaseMasterRowsPanel',listId:'phaseMasters',actions:[{id:'addPhaseMaster',label:'フィールドを追加',text:'＋'},{id:'duplicatePhaseMaster',label:'フィールドを複製',copy:true}]});
  $('#contentPanel').append(listPanel);$('#duplicatePhaseMaster').innerHTML=$('#copyPage').querySelector('svg').outerHTML;$('#duplicatePhaseMaster').onclick=()=>createMaster(true);
  const phase=document.createElement('div');phase.id='phaseMasterAssignment';phase.innerHTML='<div class="field"><label for="phaseMasterSelect">フィールド</label><div class="phase-field-selection"><select id="phaseMasterSelect"></select><button type="button" id="editUsedField" class="btn iconbtn" title="使用フィールドを編集" aria-label="使用フィールドを編集"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z"/></svg></button></div></div>';
  phase.prepend(createPropertyTextField({id:'phaseMasterPhaseName',label:'フェーズ名',onCommit(raw,event){const value=raw.trim(),original=data.pageNames[data.page];event.target.value=value||original;if(!value||value===original)return;recordHistory();data.pageNames[data.page]=value;renderAndSave()}}).field);$('#layoutPropertiesPanel').before(phase);$('#phaseMasterSelect').onchange=e=>pm.assign(e.target.value);$('#editUsedField').onclick=()=>{if(!$('#editUsedField').disabled)openUsedField()};
@@ -344,6 +345,6 @@ window.Bolxiv.initializePhaseMasterUI=()=>{
  pm.refresh=refresh;refresh();window.dispatchEvent(new Event('phase-properties-toggle'));
  // Compare the complete current-format state against the original stored data.
  boardSaveSuspended=false;save();
- const originalRender=render;render=function(...args){if(!pm.active)pm.ensure(data);const result=originalRender(...args);refresh();return result};
+ const originalRender=render;render=function(...args){if(!pm.active)pm.ensure(data,false,true);const result=originalRender(...args);refresh();return result};
  document.addEventListener('keydown',event=>{if(!pm.active||event.target.closest('input,textarea,select'))return;if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();pm.history(event.key.toLowerCase()==='y'||event.shiftKey)}},true);
 };
