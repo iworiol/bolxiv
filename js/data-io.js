@@ -240,7 +240,16 @@ function restoreContentHistory(){pendingHistoryState=null;pendingHistoryOwner=nu
 
 function snapshot(){recordHistory();render()}
 
+// Sequence ownership changes stay in memory alongside layout history, never in board data.
+const sequenceLayoutHistoryEntry=Symbol('sequence-layout-history');
+function captureHistoryState(state){
+ state??=JSON.stringify(data);
+ if(state?.[sequenceLayoutHistoryEntry])return state;const sequence=window.Bolxiv?.motion?.layoutHistoryState(data);
+ return sequence?{[sequenceLayoutHistoryEntry]:true,state,sequence}:state;
+}
+function historySequenceState(state){return state?.[sequenceLayoutHistoryEntry]?state.sequence:state===data?window.Bolxiv?.motion?.layoutHistoryState(data)||null:null}
 function historySnapshot(state){
+ if(state?.[sequenceLayoutHistoryEntry])state=state.state;
  if(typeof state!=='string')return state;
  if(historySnapshotCache.has(state))return historySnapshotCache.get(state);
  const parsed=JSON.parse(state);historySnapshotCache.set(state,parsed);
@@ -248,7 +257,7 @@ function historySnapshot(state){
  return parsed;
 }
 
-function sameHistoryState(a,b){if(a===b)return true;const left=historySnapshot(a),right=historySnapshot(b),keys=Object.keys(left).filter(key=>key!=='page'&&key!=='title'&&key!=='sequencePlaylist'),other=Object.keys(right).filter(key=>key!=='page'&&key!=='title'&&key!=='sequencePlaylist');return keys.length===other.length&&keys.every(key=>Object.hasOwn(right,key)&&sameBoardSaveState(left[key],right[key]))}
+function sameHistoryState(a,b,ignoreSequence=false){if(a===b)return true;if(!ignoreSequence&&historySequenceState(a)!==historySequenceState(b))return false;const left=historySnapshot(a),right=historySnapshot(b),keys=Object.keys(left).filter(key=>key!=='page'&&key!=='title'&&key!=='sequencePlaylist'),other=Object.keys(right).filter(key=>key!=='page'&&key!=='title'&&key!=='sequencePlaylist');return keys.length===other.length&&keys.every(key=>Object.hasOwn(right,key)&&sameBoardSaveState(left[key],right[key]))}
 
 function finishNumericHistoryGesture(){const gesture=numericHistoryGesture;numericHistoryGesture=null;if(!gesture)return;delete gesture.spin.dataset.historyPushed;if(gesture.board===data&&gesture.recorded)updateHistoryButtons()}
 
@@ -260,13 +269,14 @@ function startNumericHistoryGesture(spin,kind,id){
 function recordHistory(state){if(window.Bolxiv?.phaseMasters?.active){window.Bolxiv.phaseMasters.record();return}
  const gesture=numericHistoryGesture;
  if(gesture?.board===data&&gesture.recorded)return;
- state??=JSON.stringify(data);if(gesture?.board===data)gesture.recorded=true;
+ state=captureHistoryState(state);if(gesture?.board===data)gesture.recorded=true;
  commitPendingHistory(state);pendingHistoryState=state;pendingHistoryOwner=data;updateHistoryButtons(state);
 }
 
-function commitPendingHistory(currentState){if(phaseComparisonRendering||pendingHistoryState===null)return;if(pendingHistoryOwner!==data){pendingHistoryState=null;pendingHistoryOwner=null;return}if(sameHistoryState(pendingHistoryState,currentState??JSON.stringify(data)))return;if(!history.length||!sameHistoryState(history[history.length-1],pendingHistoryState))history.push(pendingHistoryState);if(history.length>100)history.shift();future=[];pendingHistoryState=null;pendingHistoryOwner=null;}
+function commitPendingHistory(currentState){if(phaseComparisonRendering||pendingHistoryState===null)return;if(pendingHistoryOwner!==data){pendingHistoryState=null;pendingHistoryOwner=null;return}if(sameHistoryState(pendingHistoryState,captureHistoryState(currentState)))return;if(!history.length||!sameHistoryState(history[history.length-1],pendingHistoryState))history.push(pendingHistoryState);if(history.length>100)history.shift();future=[];pendingHistoryState=null;pendingHistoryOwner=null;}
 
 function historyActionLabel(beforeState,afterState){
+ if(historySequenceState(beforeState)!==historySequenceState(afterState))return '位置・シーケンスの入れ替え';
  const cacheable=typeof beforeState==='string'&&typeof afterState==='string';
  if(cacheable){const cached=historyLabelCache.find(entry=>entry.before===beforeState&&entry.after===afterState);if(cached)return cached.label;}
  const before=historySnapshot(beforeState),after=historySnapshot(afterState),labels=[];
@@ -307,8 +317,8 @@ function outputNoteHistoryTarget(forward=false){
  if(!window.Bolxiv?.pngPreview?.active||window.Bolxiv.pngPreview.saving)return null;
  const stack=forward?future:history;let index=stack.length-1;
  while(index>=0&&sameHistoryState(stack[index],data))index--;
- if(index<0)return null;const state=historySnapshot(stack[index]);
- return sameHistoryState({...state,pageNotes:data.pageNotes},data)?{index,state}:null;
+ if(index<0||historySequenceState(stack[index])!==historySequenceState(data))return null;const state=historySnapshot(stack[index]);
+ return sameHistoryState({...state,pageNotes:data.pageNotes},data,true)?{index,state}:null;
 }
 function applyOutputNoteHistory(forward=false){
  const input=document.querySelector('#phaseMemo textarea'),focused=input&&document.activeElement===input;
@@ -316,7 +326,7 @@ function applyOutputNoteHistory(forward=false){
  commitPendingHistory();
  const target=outputNoteHistoryTarget(forward);if(!target)return;
  input?.blur();
- const currentState=JSON.stringify(data),stack=forward?future:history;
+ const currentState=captureHistoryState(),stack=forward?future:history;
  stack.splice(target.index);(forward?history:future).push(currentState);
  pendingHistoryState=null;pendingHistoryOwner=null;
  data.pageNotes=target.state.pageNotes?.slice()||data.pages.map(()=>'');
@@ -324,7 +334,7 @@ function applyOutputNoteHistory(forward=false){
  if(focused&&input.isConnected){input.focus({preventScroll:true});input.setSelectionRange(Math.min(caret[0],input.value.length),Math.min(caret[1],input.value.length))}
 }
 
-function updateHistoryButtons(state=null){const motion=window.Bolxiv?.motion;if(motion?.active){for(const [id,available,label,key]of [['undo',motion.canUndo,'元に戻す','Ctrl+Z'],['redo',motion.canRedo,'やり直す','Ctrl+Y']]){const button=document.getElementById(id);button.disabled=!available;button.setAttribute('aria-disabled',String(!available));button.title=(motion.historyLabel||'シーケンス')+'の操作を'+label+' ('+key+')';button.setAttribute('aria-label',button.title)}return}state??=JSON.stringify(data);const pm=window.Bolxiv?.phaseMasters;if(pm?.active){for(const [id,available,action,key]of [['undo',pm.canUndo,'元に戻す','Ctrl+Z'],['redo',pm.canRedo,'やり直す','Ctrl+Y']]){const button=document.getElementById(id);if(!button)continue;button.disabled=!available;button.setAttribute('aria-disabled',String(!available));button.title=available?'フィールドの操作を'+action+' ('+key+')':'フィールドに'+(id==='undo'?'元に戻せる':'やり直せる')+'操作はありません';button.setAttribute('aria-label',button.title)}return}commitPendingHistory(state);let undoButton=document.getElementById('undo'),redoButton=document.getElementById('redo');if(!undoButton||!redoButton)return;const output=!!window.Bolxiv?.pngPreview?.active;undoButton.disabled=output?!outputNoteHistoryTarget(false):phaseComparisonActive()||history.length===0;redoButton.disabled=output?!outputNoteHistoryTarget(true):phaseComparisonActive()||future.length===0;undoButton.setAttribute('aria-disabled',String(undoButton.disabled));redoButton.setAttribute('aria-disabled',String(redoButton.disabled));let undoState;for(let i=history.length-1;i>=0;i--){if(!sameHistoryState(history[i],state)){undoState=history[i];break}}const redoState=future[future.length-1];const comparison=phaseComparisonActive()&&!output;undoButton.title=comparison?'並列表示中は元に戻せません':undoState?'このコンテンツの操作を元に戻す (Ctrl+Z)\n対象：'+historyActionLabel(undoState,state):'このコンテンツに元に戻せる操作はありません';redoButton.title=comparison?'並列表示中はやり直せません':redoState?'このコンテンツの操作をやり直す (Ctrl+Y)\n対象：'+historyActionLabel(state,redoState):'このコンテンツにやり直せる操作はありません';undoButton.setAttribute('aria-label',undoButton.title);redoButton.setAttribute('aria-label',redoButton.title)}
+function updateHistoryButtons(state=null){const motion=window.Bolxiv?.motion;if(motion?.active){for(const [id,available,label,key]of [['undo',motion.canUndo,'元に戻す','Ctrl+Z'],['redo',motion.canRedo,'やり直す','Ctrl+Y']]){const button=document.getElementById(id);button.disabled=!available;button.setAttribute('aria-disabled',String(!available));button.title=(motion.historyLabel||'シーケンス')+'の操作を'+label+' ('+key+')';button.setAttribute('aria-label',button.title)}return}state=captureHistoryState(state);const pm=window.Bolxiv?.phaseMasters;if(pm?.active){for(const [id,available,action,key]of [['undo',pm.canUndo,'元に戻す','Ctrl+Z'],['redo',pm.canRedo,'やり直す','Ctrl+Y']]){const button=document.getElementById(id);if(!button)continue;button.disabled=!available;button.setAttribute('aria-disabled',String(!available));button.title=available?'フィールドの操作を'+action+' ('+key+')':'フィールドに'+(id==='undo'?'元に戻せる':'やり直せる')+'操作はありません';button.setAttribute('aria-label',button.title)}return}commitPendingHistory(state);let undoButton=document.getElementById('undo'),redoButton=document.getElementById('redo');if(!undoButton||!redoButton)return;const output=!!window.Bolxiv?.pngPreview?.active;undoButton.disabled=output?!outputNoteHistoryTarget(false):phaseComparisonActive()||history.length===0;redoButton.disabled=output?!outputNoteHistoryTarget(true):phaseComparisonActive()||future.length===0;undoButton.setAttribute('aria-disabled',String(undoButton.disabled));redoButton.setAttribute('aria-disabled',String(redoButton.disabled));let undoState;for(let i=history.length-1;i>=0;i--){if(!sameHistoryState(history[i],state)){undoState=history[i];break}}const redoState=future[future.length-1];const comparison=phaseComparisonActive()&&!output;undoButton.title=comparison?'並列表示中は元に戻せません':undoState?'このコンテンツの操作を元に戻す (Ctrl+Z)\n対象：'+historyActionLabel(undoState,state):'このコンテンツに元に戻せる操作はありません';redoButton.title=comparison?'並列表示中はやり直せません':redoState?'このコンテンツの操作をやり直す (Ctrl+Y)\n対象：'+historyActionLabel(state,redoState):'このコンテンツにやり直せる操作はありません';undoButton.setAttribute('aria-label',undoButton.title);redoButton.setAttribute('aria-label',redoButton.title)}
 
 function restoreHistorySelection(wasIndividual){
  const ids=new Set(current().map(object=>object.id));
@@ -336,9 +346,9 @@ function restoreHistorySelection(wasIndividual){
   document.getElementById('toggleInspector').parentElement.querySelector('.phone-list-property-change')?.click();
  }
 }
-function undo(){if(window.Bolxiv?.motion?.active){window.Bolxiv.motion.history(false);return}if(window.Bolxiv?.phaseMasters?.active){window.Bolxiv.phaseMasters.history(false);return}if(window.Bolxiv?.pngPreview?.active){applyOutputNoteHistory(false);return}if(boardReadOnly)return;if(phaseComparisonActive())return;commitPendingHistory();pendingHistoryState=null;pendingHistoryOwner=null;let page=data.page,currentState=JSON.stringify(data);while(history.length&&history[history.length-1]===currentState)history.pop();if(!history.length)return;future.push(currentState);const restoredState=history.pop(),message=historyResultMessage(restoredState,currentState,'元に戻しました');const previousBoard=data,wasIndividual=individualGroupSelectionActive();data=cloneBoardSaveState(historySnapshot(restoredState));data.title=previousBoard.title;if(Array.isArray(previousBoard.sequencePlaylist))data.sequencePlaylist=previousBoard.sequencePlaylist.slice();else delete data.sequencePlaylist;replaceContentHistoryBoard(previousBoard,data);data.page=Math.max(0,Math.min(page,data.pages.length-1));restoreHistorySelection(wasIndividual);contentBoards[activeContent]=data;render();scheduleObjectPropertySave();notify(message)}
+function undo(){if(window.Bolxiv?.motion?.active){window.Bolxiv.motion.history(false);return}if(window.Bolxiv?.phaseMasters?.active){window.Bolxiv.phaseMasters.history(false);return}if(window.Bolxiv?.pngPreview?.active){applyOutputNoteHistory(false);return}if(boardReadOnly)return;if(phaseComparisonActive())return;commitPendingHistory();pendingHistoryState=null;pendingHistoryOwner=null;let page=data.page,currentState=captureHistoryState();while(history.length&&history[history.length-1]===currentState)history.pop();if(!history.length)return;future.push(currentState);const restoredState=history.pop(),message=historyResultMessage(restoredState,currentState,'元に戻しました');const previousBoard=data,wasIndividual=individualGroupSelectionActive();data=cloneBoardSaveState(historySnapshot(restoredState));data.title=previousBoard.title;if(Array.isArray(previousBoard.sequencePlaylist))data.sequencePlaylist=previousBoard.sequencePlaylist.slice();else delete data.sequencePlaylist;window.Bolxiv?.motion?.restoreLayoutHistory(previousBoard,data,historySequenceState(restoredState));replaceContentHistoryBoard(previousBoard,data);data.page=Math.max(0,Math.min(page,data.pages.length-1));restoreHistorySelection(wasIndividual);contentBoards[activeContent]=data;render();scheduleObjectPropertySave();notify(message)}
 
-function redo(){if(window.Bolxiv?.motion?.active){window.Bolxiv.motion.history(true);return}if(window.Bolxiv?.phaseMasters?.active){window.Bolxiv.phaseMasters.history(true);return}if(window.Bolxiv?.pngPreview?.active){applyOutputNoteHistory(true);return}if(boardReadOnly)return;if(phaseComparisonActive())return;commitPendingHistory();pendingHistoryState=null;pendingHistoryOwner=null;if(!future.length)return;let page=data.page;const previousState=JSON.stringify(data),restoredState=future.pop(),message=historyResultMessage(previousState,restoredState,'やり直しました');history.push(previousState);const previousBoard=data,wasIndividual=individualGroupSelectionActive();data=cloneBoardSaveState(historySnapshot(restoredState));data.title=previousBoard.title;if(Array.isArray(previousBoard.sequencePlaylist))data.sequencePlaylist=previousBoard.sequencePlaylist.slice();else delete data.sequencePlaylist;replaceContentHistoryBoard(previousBoard,data);data.page=Math.max(0,Math.min(page,data.pages.length-1));restoreHistorySelection(wasIndividual);contentBoards[activeContent]=data;render();scheduleObjectPropertySave();notify(message)}
+function redo(){if(window.Bolxiv?.motion?.active){window.Bolxiv.motion.history(true);return}if(window.Bolxiv?.phaseMasters?.active){window.Bolxiv.phaseMasters.history(true);return}if(window.Bolxiv?.pngPreview?.active){applyOutputNoteHistory(true);return}if(boardReadOnly)return;if(phaseComparisonActive())return;commitPendingHistory();pendingHistoryState=null;pendingHistoryOwner=null;if(!future.length)return;let page=data.page;const previousState=captureHistoryState(),restoredState=future.pop(),message=historyResultMessage(previousState,restoredState,'やり直しました');history.push(previousState);const previousBoard=data,wasIndividual=individualGroupSelectionActive();data=cloneBoardSaveState(historySnapshot(restoredState));data.title=previousBoard.title;if(Array.isArray(previousBoard.sequencePlaylist))data.sequencePlaylist=previousBoard.sequencePlaylist.slice();else delete data.sequencePlaylist;window.Bolxiv?.motion?.restoreLayoutHistory(previousBoard,data,historySequenceState(restoredState));replaceContentHistoryBoard(previousBoard,data);data.page=Math.max(0,Math.min(page,data.pages.length-1));restoreHistorySelection(wasIndividual);contentBoards[activeContent]=data;render();scheduleObjectPropertySave();notify(message)}
 
 ;
 // ===== js/contents.js =====

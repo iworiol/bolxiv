@@ -782,7 +782,14 @@ for(let id of ['contextVisibility','contextEditable'])$('#'+id).onclick=()=>{let
 $('#contextCopy').onclick=event=>{const ids=JSON.parse($('#objectContextMenu').dataset.ids||'[]'),surface=objectShortcutSurface(event.currentTarget);closeObjectContextMenu();copyObjectsToClipboard(ids);surface.tabIndex=-1;surface.focus({preventScroll:true})};
 $('#contextPaste').onclick=event=>{const surface=objectShortcutSurface(event.currentTarget);closeObjectContextMenu();pasteClipboardObjects();surface.tabIndex=-1;surface.focus({preventScroll:true})};
 
-function swapObjectPositions(ids){if(ids.length!==2)return;let items=ids.map(id=>current().find(o=>o.id===id));if(boardReadOnly||phaseComparisonActive()||items.some(item=>!item||item.locked))return;recordHistory();let x=items[0].x,y=items[0].y;items[0].x=items[1].x;items[0].y=items[1].y;items[1].x=x;items[1].y=y;renderAndSave()}
+function swapObjectPositions(ids){
+ if(ids.length!==2||new Set(ids).size!==2)return;const items=ids.map(id=>current().find(o=>o.id===id));if(boardReadOnly||phaseComparisonActive()||items.some(item=>!item||item.locked))return;
+ const proposal=objectConnectionSwapProposal(items);if(proposal?.error){notify(proposal.error);return}
+ const sequence=window.Bolxiv?.motion?.prepareObjectPositionSwap(items);if(sequence?.error){notify(sequence.error);return}
+ recordHistory();if(proposal){items.forEach((item,i)=>{for(const [key,value]of Object.entries(proposal.values[i]))if(value===undefined)delete item[key];else item[key]=value})}
+ else{const {x,y}=items[0];items[0].x=items[1].x;items[0].y=items[1].y;items[1].x=x;items[1].y=y}
+ window.Bolxiv?.motion?.applyObjectPositionSwap(sequence);objectConnectionIndexes.delete(current());renderAndSave();
+}
 $('#contextSwapPosition').onclick=()=>{const ids=JSON.parse($('#objectContextMenu').dataset.ids||'[]');closeObjectContextMenu();swapObjectPositions(ids)};
 
 $('#contextDuplicate').onclick=()=>{const ids=JSON.parse($('#objectContextMenu').dataset.ids||'[]');closeObjectContextMenu();duplicateObjects(ids)};

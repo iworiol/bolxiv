@@ -1264,6 +1264,20 @@ function segmentConnectionPose(line,lookup,position=item=>item){
  return {x:(ends.start.x+ends.end.x)/2,y:(ends.start.y+ends.end.y)/2,width:Math.max(.01,Math.hypot(dx,dy)),rotation:Math.atan2(dy,dx)*180/Math.PI};
 }
 function segmentEndpoints(line){const angle=(line.rotation||0)*Math.PI/180,half=(line.width||100)/12.8;return {start:{x:line.x-Math.cos(angle)*half,y:line.y-Math.sin(angle)*half},end:{x:line.x+Math.cos(angle)*half,y:line.y+Math.sin(angle)*half}}}
+function objectConnectionSwapProposal(items){
+ const [a,b]=items,kind=a.type==='segment'&&b.type==='segment'&&(a.lineConnections||b.lineConnections)?'segment':a.type===b.type&&supportsCenterFollow(a)&&supportsCenterFollow(b)&&objectTitle(a)===objectTitle(b)&&(a.followTargetId||b.followTargetId)?'follow':null;
+ if(!kind)return null;const lookup=new Map(current().map(item=>[item.id,item]));
+ if(kind==='segment'){
+  const poses=items.map(item=>segmentConnectionPose(item,lookup,target=>followObjectPosition(target,lookup))||item);
+  return {values:items.map((item,i)=>({x:poses[1-i].x,y:poses[1-i].y,width:poses[1-i].width,rotation:poses[1-i].rotation,lineConnections:items[1-i].lineConnections?{...items[1-i].lineConnections}:undefined}))};
+ }
+ if(kind==='follow'){
+  const points=items.map(item=>followObjectPosition(item,lookup)),next=items.map((item,i)=>({...item,x:points[1-i].x,y:points[1-i].y,followTargetId:items[1-i].followTargetId}));for(const item of next)lookup.set(item.id,item);
+  if(next.some(item=>item.followTargetId&&!validFollowTarget(item,lookup.get(item.followTargetId),lookup)))return {error:'接続先を交換すると自分自身への接続や循環ができるため、位置を入れ替えられません。'};
+  return {values:next.map(item=>({x:item.x,y:item.y,followTargetId:item.followTargetId}))};
+ }
+ return null;
+}
 function clearObjectConnectionFeedback(){document.querySelector('.segment-connection-candidate')?.classList.remove('segment-connection-candidate');document.querySelector('.object-connection-ghost')?.remove()}
 function startObjectConnection(event,handle,item,edge){
  if(boardReadOnly||phaseComparisonActive()||item.locked||drag||window.Bolxiv?.motion?.active||event.button!==0)return;
