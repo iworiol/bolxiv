@@ -5,7 +5,7 @@ window.BolxivIntegrity = {
   "files": {
     "bolxiv.js": "sha384-s86jjzIcHyEwlI/1Ea4Xmx/ApMW9tIZrDYfw1IWWHUdsDGQcjh5HkrwgKvYKsMc7",
     "css/base.css": "sha384-5EbwwN7ltavT4eBY7VnU9X7H5ilCeLZGpVq3QmZXOOZ6b3tI0MRfBOAxhTsvClwN",
-    "css/interface.css": "sha384-MCoPEVAGm4l4vkgz1tvBvbv69oXYX+beGIAAqedVRPUbnI3aOET88cLw7JRT9YNa",
+    "css/interface.css": "sha384-Kp4xWfWUmiGZaZtMYERK+3YHiMWJ4kMi+KOydo6kzklab06GdGk4/klu9jbCcwCW",
     "css/mobile.css": "sha384-fRhku9bkFiyM1gklgZQtHd3IRZ2d8kYoTQV178vwE/o2mJHPjlM4c0fRDI30uNkH",
     "css/panels.css": "sha384-p5svwS0Zw92M3XAFNKxbmj0i81T5XocaEsWYpxDUfWC1P++Fm62/+Zn+Fk4aSV8k",
     "css/png-preview.css": "sha384-BlMCAIPmkqoYoVlFq1cIWeTkRGhmTRX+ePFtZdn1rfoW5tSHyNdSO59XcFXt9Bn2",
@@ -18,7 +18,7 @@ window.BolxivIntegrity = {
     "js/embedded-images.js": "sha384-rpfxCgzW4TSmycYH0e2WfyeVrVVRUF7zMrO2+3WsKcUsgCthOkkUUgnrd8N/HW2S",
     "js/integrity-loader.js": "sha384-s/dll0D6xB/NG9GyR3BM00Q67EXg0Cbu2DD8mFXB8JF+ILadWJUMd1DqSg79/mOf",
     "js/interface.js": "sha384-U71DGxpXV+OrcC0PhUxv6IMeCp8sV/n0Ado3NVJLLIEDhWvvfhdSo00DtI4T5bwX",
-    "js/motion.js": "sha384-hdK/C7cTmHleFTLSr5LcXxvTtlrb/Mlq/6i+1eolhhwEf8VOWrqBfXz53rUPkwdi",
+    "js/motion.js": "sha384-lplnZftbg1QODNM1aQIooz36VX3Tb48K8P6SkQ0nt1ZYEHJQCcbD8gv88XDfLrKp",
     "js/panels.js": "sha384-ZFTQOnNmF0USdJjdZ+njazegrOkXUc9cm/07mlMmggTnYyt1KWcPwnBWeSZGO9pN",
     "js/phase-masters.js": "sha384-ZNfODMZBvS0AyimOuoQqgSNYQDEPs9avZRll5pC6u8DFrrR/vEhkh2w8pgc33t5W",
     "js/phase-tools.js": "sha384-Mzi0vVaXl7AAr8v8L8ro4oQbHGWRf/VzoDLI0ho4tVk1DOCz6AZCW9813fsRWSCJ",
