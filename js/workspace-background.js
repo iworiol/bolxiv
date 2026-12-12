@@ -38,11 +38,15 @@
   range.value=String(settings.opacity);value.value=settings.opacity+'%';paneRange.value=String(settings.paneOpacity);paneValue.value=settings.paneOpacity+'%';innerRange.value=String(settings.innerOpacity);innerValue.value=settings.innerOpacity+'%';innerRange.disabled=busy||!settings.blob;paneRange.disabled=busy||!settings.blob;name.textContent=settings.blob?settings.name:'画像は設定されていません';remove.disabled=busy||!settings.blob;range.disabled=busy||!settings.blob;choose.disabled=busy;
  }
  function fail(message,error){status.textContent=message+'。画像を選び直すか、ブラウザーの空き容量を確認して再試行してください。';console.warn(message,error)}
- const ready=transaction('readonly',store=>store.get('background')).then(record=>{
+ let restoreTimer;
+ const restoring=transaction('readonly',store=>store.get('background')).then(async record=>{
   if(revision||!record)return;
   if(!(record.blob instanceof Blob)||!/^image\/(webp|png)$/.test(record.blob.type))return;
   settings={blob:record.blob,enabled:record.enabled!==false,name:typeof record.name==='string'?record.name:'背景画像',opacity:Number.isFinite(record.opacity)?Math.max(0,Math.min(100,record.opacity)):appearanceDefaults.opacity,paneOpacity:Number.isFinite(record.paneOpacity)?Math.max(0,Math.min(100,record.paneOpacity)):appearanceDefaults.paneOpacity,innerOpacity:Number.isFinite(record.innerOpacity)?Math.max(0,Math.min(100,record.innerOpacity)):appearanceDefaults.innerOpacity};paint();
- }).catch(error=>{status.textContent='背景設定を読み込めませんでした。画像を選び直して再試行してください。';console.warn('Workspace background restore failed',error)}).finally(()=>{restored=true;paint()});
+  if(settings.enabled){const image=new Image();image.src=url;await image.decode()}
+ });
+ // Do not expose an unthemed editor while reading or decoding its saved appearance.
+ const ready=Promise.race([restoring,new Promise((resolve,reject)=>{restoreTimer=setTimeout(()=>reject(new Error('背景設定の復元がタイムアウトしました')),4000)})]).catch(error=>{++revision;settings={blob:null,name:'',enabled:true,...appearanceDefaults};status.textContent='背景設定を読み込めませんでした。画像を選び直して再試行してください。';console.warn('Workspace background restore failed',error)}).finally(()=>{clearTimeout(restoreTimer);restored=true;paint();document.documentElement.classList.add('app-appearance-ready');document.documentElement.classList.toggle('app-background-preview',!!settings.blob&&settings.enabled)});
  paint();
  async function importImage(file){
   if(!file||busy)return;
@@ -67,5 +71,5 @@
  remove.onclick=async()=>{if(busy)return;busy=true;paint();try{await clear();status.textContent='背景画像を解除しました'}catch(error){fail('背景画像を解除できませんでした',error)}finally{busy=false;paint()}};
  function bindOpacity(control,key,label){control.oninput=()=>{settings[key]=Number(control.value);paint()};control.onchange=async()=>{try{await persist({...settings});status.textContent=label+'を保存しました'}catch(error){fail(label+'を保存できませんでした',error)}}}
  bindOpacity(range,'opacity','背景画像の濃さ');bindOpacity(paneRange,'paneOpacity','ペイン背景の濃さ');bindOpacity(innerRange,'innerOpacity','内部領域の濃さ');
- window.Bolxiv.workspaceBackground={clear,refreshScopes};
+ window.Bolxiv.workspaceBackground={clear,refreshScopes,ready};
 })();

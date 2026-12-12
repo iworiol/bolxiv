@@ -177,14 +177,14 @@
  async function recordLastUpload(){lastSavedAt=Date.now();paintLastSaved();try{await localRecord('last-upload:'+account,lastSavedAt,true)}catch{console.warn('Drive保存時刻を端末に記録できませんでした')}}
  function paintLastSaved(){const label=node('googleDriveLastSaved');label.hidden=!account;const text=lastSavedAt?'この端末からの最終保存：'+new Date(lastSavedAt).toLocaleString('ja-JP'):'この端末からの最終保存：まだありません';if(label.textContent!==text)label.textContent=text}
  function paint(){paintLastSaved();paintConnection();connect.hidden=!!store;logout.hidden=!store;retry.hidden=(!store&&!resumePending)||busy||!choice.hidden;retry.textContent=reloadRequired?'再読み込み':'再試行';node('googleDriveRecovery').hidden=!backedUp;dialog.querySelector('[data-drive-close]').disabled=busy;connect.disabled=busy||!allowed||!window.google?.accounts?.oauth2;logout.disabled=busy;node('googleDriveUseRemote').disabled=node('googleDriveUseLocal').disabled=busy}
- function payload(){if(window.Bolxiv.phaseMasters.active)window.Bolxiv.phaseMasters.commit();if(!window.Bolxiv.phaseMasters.active)contentBoards[activeContent]=data;return {content:jsonExportPayload(contentBoards,true),presets:userPresetLibrary.syncPayload()}}
+ function payload(){if(window.Bolxiv.phaseMasters.active)window.Bolxiv.phaseMasters.commit();if(!window.Bolxiv.phaseMasters.active)contentBoards[activeContent]=data;return {content:jsonExportPayload(contentBoards,true,{includeSequence:false}),presets:userPresetLibrary.syncPayload()}}
  function empty(value){const c=value.content;return !c.phaseMasters.length&&!c.phaseMasterGroups.length&&!value.presets.presets.length&&c.contents.length===1&&c.contents[0].title==='新規コンテンツ1'&&c.contents[0].pages.length===1&&!c.contents[0].pages[0].length&&(c.contents[0].pageNames||[]).every(n=>n==='新規フェーズ')&&!(c.contents[0].phaseGroups||[]).length&&!(c.contents[0].pageNotes||[]).some(Boolean)}
  function editing(){return !!document.querySelector('input:focus,textarea:focus,[contenteditable="true"]:focus,.selection-marquee')||!!window.Bolxiv.pngPreview?.active||!!document.querySelector('dialog[open]:not(#googleLoginDialog)')}
  async function remember(hash){meta={account,base,hash};await localRecord('state',meta,true);baseline=hash}
  async function backup(value){await localRecord('backup',value,true);backedUp=value;paint()}
  function validate(value){
   if(!value?.content||value.content.version!==5||!Array.isArray(value.content.contents)||!value.content.contents.length||value.content.contents.some(c=>!c||!Array.isArray(c.pages)||!c.pages.length||c.pages.some(p=>!Array.isArray(p))))throw Error('Driveのコンテンツデータが不正です');
-  const boards=parseImportedBoards(JSON.stringify(value.content)),presets=userPresetLibrary.prepareSync(value.presets);return {boards,presets};
+  const boards=parseImportedBoards(JSON.stringify(value.content),{includeSequence:false}),presets=userPresetLibrary.prepareSync(value.presets);return {boards,presets};
  }
  async function install(value){
   if(!dialog.open)lockForRead();
