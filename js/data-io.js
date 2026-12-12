@@ -289,7 +289,7 @@ function historyActionLabel(beforeState,afterState){
  const oldObjects=new Map(before.pages.flat().map(o=>[o.id,o])),newObjects=new Map(after.pages.flat().map(o=>[o.id,o]));
  if([...newObjects.keys()].some(id=>!oldObjects.has(id)))labels.push('オブジェクトの追加');
  if([...oldObjects.keys()].some(id=>!newObjects.has(id)))labels.push('オブジェクトの削除');
- const groups=[['オブジェクトのグループ変更',['objectGroupId','objectGroupName']],['オブジェクトの移動',['x','y']],['オブジェクトのサイズ変更',['width','height','innerSize','fontSize']],['オブジェクトの回転',['rotation']],['オブジェクトの色変更',['color','strokeColor']],['オブジェクトの透明度変更',['opacity']],['オブジェクトの表示切替',['visible']],['オブジェクトの固定切替',['locked']],['オブジェクトの文字変更',['label']]];
+ const groups=[['オブジェクトのグループ変更',['objectGroupId','objectGroupName']],['オブジェクトの移動',['x','y']],['オブジェクトのサイズ変更',['width','height','innerSize','fontSize']],['オブジェクトの回転',['rotation']],['オブジェクトの色変更',['color','strokeColor']],['オブジェクトの透明度変更',['opacity']],['オブジェクトの表示切替',['visible']],['シーケンス対象の変更',['sequenceExcluded']],['オブジェクトの固定切替',['locked']],['オブジェクトの文字変更',['label']]];
  for(const [label,keys] of groups)if([...newObjects].some(([id,o])=>oldObjects.has(id)&&keys.some(k=>changed(oldObjects.get(id)[k],o[k]))))labels.push(label);
  if(!labels.length&&changed(before.pages.map(p=>p.map(o=>o.id)),after.pages.map(p=>p.map(o=>o.id))))labels.push('フェーズ・レイヤーの並べ替え');
  }
@@ -533,9 +533,9 @@ function exportPickerOptions(filename,mime,description){return {suggestedName:fi
 
 async function saveExportBlob(blob,filename,mime,description,handlePromise){let handle=null;if(handlePromise){try{handle=await handlePromise}catch(error){if(error?.name==='AbortError')return false;throw error}}else if(window.showSaveFilePicker){try{handle=await window.showSaveFilePicker(exportPickerOptions(filename,mime,description))}catch(error){if(error?.name==='AbortError')return false;throw error}}if(handle){let writable=await handle.createWritable();try{await writable.write(new Uint8Array(await blob.arrayBuffer()));await writable.close()}catch(error){try{await writable.abort()}catch{}throw error}}else{let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}notify(handle?(description||'ファイル')+'を保存しました':(description||'ファイル')+'のダウンロードを開始しました');return handle?'saved':'download'}
 
-function jsonExportPayload(boards,includeUnused=false){
- boards=boards.map(board=>{const {pageSequenceIds,sequencePlaylist,...content}=board;return content});
- if(window.Bolxiv?.phaseMasters)return window.Bolxiv.phaseMasters.exportPayload(boards,includeUnused);
+function jsonExportPayload(boards,includeUnused=false,{includeSequence=true}={}){
+ const motion=includeSequence&&window.Bolxiv?.motion;boards=boards.map(board=>{const {pageSequenceIds,sequencePlaylist,sequenceData,...content}=board;return motion?motion.exportJsonContent({...content,pageSequenceIds,sequencePlaylist}):content});
+ if(window.Bolxiv?.phaseMasters){const payload=window.Bolxiv.phaseMasters.exportPayload(boards,includeUnused);if(motion)payload.version=6;return payload}
  const contents=boards.map(board=>{const {page,...content}=board;return content});
  return {version:4,imageLibrary:Object.fromEntries(boardImageLibrary.entries(boards)),contents};
 }
@@ -549,7 +549,7 @@ function importedFieldImage(image,assets){
  return typeof image==='string'?image:'';
 }
 
-async function exportJson(scope){if(window.Bolxiv?.phaseMasters?.active)window.Bolxiv.phaseMasters.leave();
+async function exportJson(scope){await window.Bolxiv?.motion?.whenReady();if(window.Bolxiv?.phaseMasters?.active)window.Bolxiv.phaseMasters.leave();
  save();flushScheduledBoardSave();
  const contents=(scope==='selected'?[data]:contentBoards).map(board=>{
   const {page,...content}=board;return content;
@@ -590,6 +590,7 @@ function jsonBackupStatusText(scope,record,fingerprint){
 
 async function updateJsonBackupStatus(){
  const records=loadJsonBackupRecords();
+ try{await window.Bolxiv?.motion?.whenReady()}catch{}
  await Promise.all(['all','selected'].map(async scope=>{
   const node=jsonExportMenu.querySelector('[data-backup-status="'+scope+'"]');
   try{node.textContent=jsonBackupStatusText(scope,records[scope],records[scope]?await jsonBackupFingerprint(jsonBackupSnapshot(scope)):null)}
@@ -601,7 +602,7 @@ function closeJsonExportMenu(restoreFocus=false){setMenuOpen(jsonExportMenu,fals
 
 function closeJsonImportMenu(restoreFocus=false){setMenuOpen(jsonImportMenu,false,{trigger:$('#importBtn'),restoreFocus:restoreFocus})}
 
-function parseImportedBoards(text){
+function parseImportedBoards(text,{includeSequence=true}={}){
  const value=JSON.parse(String(text).replace(/^\uFEFF/,''));
  if(!value||typeof value!=='object')throw new Error('コンテンツまたはフェーズのデータがありません');
  const source=Array.isArray(value.contents)?value.contents:[value];
@@ -619,13 +620,19 @@ function parseImportedBoards(text){
   pageFieldBackgroundColors:Array.from({length:board.pages.length},(_,i)=>board.pageFieldBackgroundColors?.[i]||board.fieldBackgroundColor||'#17212c'),
   pageColors:Array.from({length:board.pages.length},(_,i)=>board.pageColors?.[i]||board.layoutColor||'#808080')
  },value.version>=4?(value.imageLibrary||{}):null));
+ if(includeSequence&&boards.some(board=>board.sequenceData!==undefined)&&!window.Bolxiv?.motion)throw Error('シーケンスの読み込み機能を利用できません');
+ for(const board of imported)delete board.sequenceData;
+ if(includeSequence)window.Bolxiv?.motion?.prepareJsonImport(imported,boards);
  return window.Bolxiv?.phaseMasters?window.Bolxiv.phaseMasters.prepareImport(imported,value):imported;
 }
 
 function applyImportedBoards(imported,mode,{preserveFieldIds=false}={}){if(window.Bolxiv?.phaseMasters?.active)window.Bolxiv.phaseMasters.leave();if(boardReadOnly)throw new Error("閲覧中はインポートできません");
+ if(!preserveFieldIds)window.Bolxiv?.motion?.checkJsonImport(imported);
+ window.Bolxiv?.motion?.leave();
  flushScheduledBoardSave();storeContentHistory();contentBoards[activeContent]=data;
  const before=captureContentList();if(preserveFieldIds){const fields=imported.phaseMasterImport;if(!fields?.modern||mode!=='replace')throw Error('同期データのフィールド形式が不正です');window.Bolxiv.phaseMasters.restoreRecords(fields.records,fields.groups,true)}else window.Bolxiv?.phaseMasters?.acceptImport(imported,mode);if(mode==='append'){contentBoards=[...contentBoards,...imported]}
  else{contentBoards=imported;activeContent=0;data=contentBoards[0];restoreContentHistory()}
+ if(!preserveFieldIds)window.Bolxiv?.motion?.acceptJsonImport(imported);
  selected=null;selectedIds=[];selectedPhaseIndexes=[];phaseSelectionOwner=data;
  recordContentListChange(preserveFieldIds?'Driveによる置換':mode==='append'?'JSONによる追加':'JSONによる置換',before);
  renderAllIconGrids();renderAndSave();flushScheduledBoardSave();

@@ -2881,6 +2881,18 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .motion-bottom>.motion-timeline{flex:1 1 0}
  .motion-timeline{--motion-ruler-height:30px;position:relative;container-type:inline-size;container-name:motion-timeline}
  .motion-timeline-zoom{display:flex;align-items:center;gap:2px;flex:none}
+ .motion-group-phase-header{position:relative;display:grid;grid-template-columns:150px minmax(0,1fr);height:var(--motion-ruler-height,30px);min-height:var(--motion-ruler-height,30px);border-bottom:0;margin-right:var(--motion-vertical-scrollbar,0px)}
+ .motion-group-phase-header[hidden],.motion-group-context[hidden]{display:none}
+ .motion-group-phase-header>.motion-phase-jump{box-sizing:border-box;min-width:0;border:0!important;border-radius:0;padding:3px 9px!important;background:transparent;color:inherit;cursor:pointer}
+ .motion-group-phase-header>.motion-phase-jump:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active){background:var(--workspace-control-hover,#eaf3ff)}
+ .motion-phase-viewport{overflow:hidden;padding-left:12px}
+ .motion-phase-strip{position:relative;width:var(--motion-time-width);height:100%;transform:translateX(calc(0px - var(--motion-scroll-x,0px)))}
+ #motionWorkspace .motion-phase-span{position:absolute;top:0;bottom:0;min-width:0;margin:0;padding:0 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-left:1px solid var(--workspace-frame,#d0d4da);border-radius:0;font:inherit;background:transparent!important;color:var(--workspace-content-ink,#33445f)!important;-webkit-text-fill-color:var(--workspace-content-ink,#33445f)!important;border-left-color:var(--workspace-frame,#d0d4da)!important;filter:none}
+ #motionWorkspace .motion-phase-span.active{background:var(--workspace-control-hover,#eaf3ff)!important;font-weight:700}
+ body.workspace-background-active .app.workspace-background-active #motionWorkspace .motion-phase-span.active{background:var(--workspace-control-hover)!important}
+ .motion-phase-lines>span{position:absolute;top:0;bottom:0;width:1px;background:var(--workspace-content-ink,#4769b3);opacity:.45;pointer-events:none}
+ .motion-group-context{flex:none;margin:0 0 8px;font-weight:600}
+ .motion-group-editing .motion-timeline-hint{top:calc(var(--panel-heading-height,36px) + var(--motion-ruler-height,30px) + var(--motion-ruler-height,30px) + 8px)}
  .motion-timeline-header{position:relative;z-index:5;min-width:0;height:100%;overflow:hidden;margin-right:var(--motion-vertical-scrollbar,0px)}
  .motion-cast-rows{position:relative;z-index:4;flex:none;height:var(--motion-ruler-height,30px);overflow:hidden;margin-right:var(--motion-vertical-scrollbar,0px);border-bottom:1px solid var(--workspace-frame,#d0d4da)}
  .motion-row-add-slot{position:absolute;left:calc(var(--motion-time-progress,0px) + 12px);top:50%;transform:translateY(-50%);z-index:12}
@@ -2925,7 +2937,8 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .motion-horizontal-scroll>div{width:calc(var(--motion-time-width,1200px) + 16px);height:1px}
 .motion-track-row{display:grid;grid-template-columns:150px calc(28px + var(--motion-time-width,1200px));min-width:calc(178px + var(--motion-time-width,1200px));height:30px;min-height:30px}
  .motion-track-row{position:relative}
- #motionWorkspace .motion-track-row>.motion-track-label{display:flex;align-items:center;gap:6px;min-width:0;height:28px;min-height:28px;margin:1px 0;overflow:hidden;text-align:left;font:inherit;font-weight:600;padding:2px 8px;border:1px solid transparent;border-radius:6px;background:transparent!important;color:var(--workspace-content-ink,#17212c)!important;-webkit-text-fill-color:var(--workspace-content-ink,#17212c)!important;cursor:pointer;outline:none}
+ #motionWorkspace :is(.motion-track-row>.motion-track-label,.motion-group-phase-header>.motion-phase-jump){display:flex;align-items:center;gap:6px;height:28px;min-height:28px;margin:1px 0;text-align:left;font:inherit;font-weight:600;padding:2px 8px;border:1px solid transparent}
+ #motionWorkspace .motion-track-row>.motion-track-label{min-width:0;overflow:hidden;border-radius:6px;background:transparent!important;color:var(--workspace-content-ink,#17212c)!important;-webkit-text-fill-color:var(--workspace-content-ink,#17212c)!important;cursor:pointer;outline:none}
  #motionWorkspace .motion-track-label>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  #motionWorkspace .motion-track-label:focus-visible{outline:1px solid var(--workspace-frame,#4769b3);outline-offset:-1px}
  #motionWorkspace .motion-track-label:is(.drop-before,.drop-after)::after{content:'';position:absolute;left:4px;right:4px;height:3px;background:var(--workspace-content-ink,var(--list-drop-color,var(--accent)));pointer-events:none;z-index:5}
@@ -2952,7 +2965,7 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  #motionWorkspace.motion-time-dragging,#motionWorkspace.motion-time-dragging *{cursor:ew-resize!important}
  #motionWorkspace:is(.motion-key-dragging,.motion-clip-pointer-drag),#motionWorkspace:is(.motion-key-dragging,.motion-clip-pointer-drag) *{cursor:grabbing!important}
  #motionWorkspace.motion-clip-drop-forbidden,#motionWorkspace.motion-clip-drop-forbidden *{cursor:not-allowed!important}
- .motion-playhead-line-viewport{position:absolute;left:150px;right:var(--motion-vertical-scrollbar,0px);top:calc(var(--panel-heading-height,36px) - 1px);bottom:var(--motion-scrollbar-height,15px);overflow:hidden;z-index:10;pointer-events:none}
+ .motion-playhead-line-viewport,.motion-phase-line-viewport{position:absolute;left:150px;right:var(--motion-vertical-scrollbar,0px);top:calc(var(--panel-heading-height,36px) - 1px);bottom:var(--motion-scrollbar-height,15px);overflow:hidden;z-index:10;pointer-events:none}
  .motion-playhead-line-track{position:relative;margin-left:12px;width:var(--motion-time-width,1200px);height:100%;transform:translateX(calc(0px - var(--motion-scroll-x,0px)))}
  .motion-playhead-line{position:absolute;left:var(--motion-time-progress,0%);top:0;bottom:0;width:2px;transform:translateX(-50%);background:var(--motion-cursor-color,var(--workspace-content-ink,#4769b3));cursor:ew-resize;pointer-events:auto;touch-action:none}
  #motionWorkspace .motion-keyframe{position:absolute;left:0;top:50%;display:grid;place-items:center;width:16px;height:24px;min-width:16px;min-height:24px;margin:0;padding:0;border:0;border-radius:0;background:transparent!important;color:var(--motion-band-color,var(--workspace-content-ink,#4769b3))!important;transform:translate(-50%,-50%);z-index:3;cursor:grab;touch-action:none}
@@ -3043,3 +3056,71 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
 #motionWorkspace .motion-cast-icon{flex:0 0 16px;width:16px;height:4px;align-self:center;background:var(--motion-cast-fill)}
 #motionWorkspace .motion-cast-progress{position:absolute;top:0;left:0;right:0;height:12px;overflow:hidden;background:rgba(32,25,12,.8)}
 #motionWorkspace .motion-cast-progress>span{display:block;width:100%;height:100%;transform-origin:left center;background:var(--motion-cast-fill);box-shadow:0 0 3px var(--motion-cast-glow)}
+
+/* Group lanes keep independent vertical scroll; time remains horizontally synchronized. */
+#motionWorkspace.motion-group-editing .motion-timeline-scroll{overflow:hidden}
+#motionWorkspace.motion-group-editing .motion-track-rows{display:flex;flex-direction:column;height:100%;min-height:0}
+#motionWorkspace .motion-row-section{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scrollbar-color:var(--workspace-scroll-thumb,auto) transparent}
+#motionWorkspace .motion-row-section-resize{margin:4px 0;flex:0 0 6px}
+
+/* Editor-only confirmation of selected, currently invisible sequence objects. */
+#motionWorkspace .motion-preview .motion-object.motion-object-ghost{opacity:.35!important;outline:none!important}
+
+#motionWorkspace .motion-preview .motion-reference-ghost{pointer-events:none!important;cursor:default!important}
+
+#motionWorkspace .motion-preview{position:relative}
+#motionWorkspace .motion-reference-label{position:absolute;left:4px;bottom:4px;z-index:20;box-sizing:border-box;max-width:calc(100% - 8px);max-height:calc(100% - 8px);overflow:hidden;overflow-wrap:anywhere;padding:1px 2px;border:0;border-radius:0;background:transparent;color:#f0f8fc;-webkit-text-fill-color:#f0f8fc;text-shadow:-1px -1px 0 #17212c,1px -1px 0 #17212c,-1px 1px 0 #17212c,1px 1px 0 #17212c;font-size:12px;font-weight:600;line-height:16px;pointer-events:none;user-select:none}
+#motionWorkspace .motion-reference-label[hidden]{display:none}
+
+#motionWorkspace .motion-reference-label::before{content:"";display:inline-block;box-sizing:border-box;width:14px;height:12px;margin-right:6px;vertical-align:-2px;border:1px dashed currentColor;background:transparent;filter:drop-shadow(0 1px 0 #17212c)}
+
+#motionWorkspace .motion-ghost-frame{position:absolute;box-sizing:border-box;z-index:2147483000;background:transparent;border:0;outline:2px dashed #f0f8fc;outline-offset:3px;opacity:1;pointer-events:none;filter:drop-shadow(0 1px 0 #17212c)}
+
+#motionWorkspace .motion-type-member>.motion-track-label{padding-left:27px}
+#motionWorkspace .motion-type-toggle{--disclosure-size:18px;--disclosure-font:12px;position:absolute;left:5px;top:50%;transform:translateY(-50%);margin:0!important;z-index:6;appearance:none;border:0!important;background:transparent!important;color:var(--workspace-content-ink,#17212c)!important;-webkit-text-fill-color:var(--workspace-content-ink,#17212c)!important;box-shadow:none;filter:none;cursor:pointer}
+#motionWorkspace .motion-type-count{flex:none;margin-left:auto;font-size:10px;font-weight:400;opacity:.8}
+#motionWorkspace .motion-type-head>.motion-track-label>span:not(.motion-type-count){flex:1}
+
+#motionWorkspace .motion-type-head>.motion-track-label{grid-column:1;grid-row:1}
+#motionWorkspace .motion-type-head>.motion-track-viewport{grid-column:2;grid-row:1}
+
+#motionWorkspace .motion-track-row.motion-phase-absent>.motion-track-label>:is(.motion-object-icon,span:not(.motion-type-count)){opacity:.65}
+
+#motionWorkspace .motion-type-empty .motion-track-viewport :is(.motion-row-clip,.motion-keyframe,.motion-row-add-slot){visibility:hidden}
+#motionWorkspace .motion-type-empty>.motion-track-label{cursor:default}
+
+/* A manually associated pair shares one row; phase-local object ownership stays separate. */
+#motionWorkspace .motion-row-clip.motion-half-lane{height:12px;min-height:12px}
+#motionWorkspace .motion-keyframe.motion-half-lane{height:14px;min-height:14px;width:14px;min-width:14px}
+#motionWorkspace .motion-keyframe.motion-half-lane>svg{width:12px;height:12px}
+#motionWorkspace .motion-row-member{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden}
+#motionWorkspace .motion-row-member>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#motionWorkspace .motion-track-row>.motion-track-label.motion-paired-label{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:0;padding-block:0}
+#motionWorkspace .motion-paired-label .motion-row-member{height:13px;flex:none;font-size:10px;line-height:13px}
+#motionWorkspace .motion-paired-label .motion-object-icon{width:12px;height:12px;min-width:12px}
+
+#motionWorkspace .motion-row-add-slot.motion-paired-add{display:flex;flex-direction:column;gap:1px}
+#motionWorkspace .motion-paired-add>.motion-row-add{height:14px;min-height:14px;font-size:12px;line-height:12px}
+
+#motionWorkspace .motion-row-member.motion-member-absent{opacity:.65}
+
+/* Lower type groups share one phase-local row; each object keeps a 15px editable stage. */
+#motionWorkspace .motion-track-row.motion-compact-type{min-height:30px}
+#motionWorkspace .motion-compact-type>.motion-track-label{top:1px;align-self:start;z-index:5}
+#motionWorkspace .motion-compact-collapsed .motion-compact-secondary{display:none}
+#motionWorkspace .motion-compact-add{display:flex;flex-direction:column;gap:1px}
+#motionWorkspace .motion-compact-add>.motion-row-add{height:14px;min-height:14px;font-size:12px;line-height:12px}
+
+#motionWorkspace .motion-compact-add{pointer-events:none}
+#motionWorkspace .motion-compact-add>.motion-row-add:enabled{pointer-events:auto}
+
+#motionWorkspace .motion-type-toggle-slot{position:sticky;grid-column:1;grid-row:1;align-self:start;justify-self:start;left:0;top:0;width:28px;height:30px;z-index:6}
+
+.motion-group-phase-header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--workspace-frame,#d0d4da);z-index:8;pointer-events:none}
+body:not(.workspace-background-active) #motionWorkspace .motion-phase-lines>span{background:var(--workspace-frame,#d0d4da);opacity:1}
+body:not(.workspace-background-active) #motionWorkspace .motion-phase-span:not(.active):enabled:is(:hover,:focus-visible){background:#f0f4fa!important}
+
+.motion-phase-line-viewport{z-index:0}
+#motionWorkspace .motion-timeline-scroll{position:relative;z-index:1}
+
+#motionWorkspace .motion-keyframe:not(.motion-group-foreign){z-index:4}

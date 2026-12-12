@@ -119,8 +119,9 @@ async function initializeBoardStorage(){
  document.title+=location.protocol==='file:'?'-オフライン':local?'-localhost':'';
 })();
 document.documentElement.classList.add('app-restoring');window.boardStorageStarting=true;
+function finishStartupAppearance(){document.documentElement.classList.remove('app-restoring','app-background-preview')}
 let appRevealScheduled=false;
-function revealRestoredApp(){if(window.boardStorageStarting||appRevealScheduled)return;appRevealScheduled=true;requestAnimationFrame(()=>{requestAnimationFrame(()=>{document.querySelector('.app')?.removeAttribute('inert');document.querySelector('.app')?.removeAttribute('aria-busy');document.documentElement.classList.remove('app-restoring')})})}
+function revealRestoredApp(){if(window.boardStorageStarting||appRevealScheduled)return;appRevealScheduled=true;requestAnimationFrame(()=>{requestAnimationFrame(()=>{document.querySelector('.app')?.removeAttribute('inert');document.querySelector('.app')?.removeAttribute('aria-busy');finishStartupAppearance()})})}
 window.addEventListener('load',revealRestoredApp,{once:true});
 (() => {
  const base = new URL('.', document.currentScript.src);
@@ -129,7 +130,7 @@ window.addEventListener('load',revealRestoredApp,{once:true});
   if(!hash)throw new Error('照合表にないファイルです: '+file);
   return hash;
  }
- function startupStatus(message){const node=document.querySelector('.startup-status');if(node)node.textContent=message}
+ function startupStatus(){const node=document.querySelector('.startup-status');if(node)node.textContent='読み込み中…'}
  function load(file, attempt=0) {
   return new Promise((resolve,reject) => {
    const script=document.createElement('script'),url=new URL(file,base);
@@ -149,7 +150,7 @@ window.addEventListener('load',revealRestoredApp,{once:true});
   if(window.Bolxiv.startupError)return;
   window.Bolxiv.ready=false;window.Bolxiv.startupError=String(error?.message||error);
   window.boardStorageStarting=false;console.error(error);
-  document.documentElement.classList.remove('app-restoring');
+  finishStartupAppearance();
   document.body.style.removeProperty('display');
   const panel=document.createElement('main');panel.id='startupError';panel.setAttribute('role','alert');
   const title=document.createElement('h1');title.textContent='ツールを起動できませんでした';
@@ -163,7 +164,7 @@ window.addEventListener('load',revealRestoredApp,{once:true});
   if(document.getElementById('sessionBlocked'))return;
   document.querySelector('.app')?.setAttribute('inert','');
   document.body.classList.add('session-blocked');
-  document.documentElement.classList.remove('app-restoring');
+  finishStartupAppearance();
   document.body.style.removeProperty('display');
   const panel=document.createElement('main');panel.id='sessionBlocked';panel.setAttribute('role','alert');
   const title=document.createElement('h1');title.textContent='別のタブですでに開いています';
@@ -178,14 +179,15 @@ window.addEventListener('load',revealRestoredApp,{once:true});
   startupStatus('ファイルを確認しています…');
   await stylesReady;
   await load('js/application.js');
-  const files=window.BolxivApplicationFiles;let completed=0;
+  const files=window.BolxivApplicationFiles;
   if(!Array.isArray(files)||!files.length)throw new Error('Application file list is missing');
   startupStatus('画面を準備しています…');
-  for(const file of files){await load(file);completed++;if(completed%10===0)startupStatus('画面を準備しています… '+completed+' / '+files.length)}
+  for(const file of files)await load(file);
   Object.defineProperty(window.Bolxiv,'state',{get:()=>({data,selected,selectedIds,boardReadOnly})});
   window.Bolxiv.actions={selectPhase:(index)=>selectPhase(index),render:()=>renderAndSave(),flush:()=>flushScheduledBoardSave()};
   // Initial mobile fit and layout observers must settle before accepting interaction.
   startupStatus('表示を整えています…');
+  await window.Bolxiv.workspaceBackground?.ready;
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   window.Bolxiv.ready=true;
  },showStartupError,showSessionBlocked};
