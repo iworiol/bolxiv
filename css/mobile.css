@@ -622,12 +622,13 @@
 }
 /* Phone canvas: layer and object panes share the bottom row. */
 @media(max-width:850px) {
+  .right>.layer-group{--phone-phase-pane-inset:6px}
   .layout[data-phone-pane="canvas"] #objectLayerPanel#objectLayerPanel#objectLayerPanel {
     display:grid!important;
     grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
     grid-template-rows:minmax(0,1fr) auto!important;
     gap:8px!important;
-    padding:6px!important;
+    padding:var(--phone-phase-pane-inset)!important;
     overflow:hidden!important;
   }
   .layout[data-phone-pane="canvas"] #objectLayerPanel#objectLayerPanel#objectLayerPanel>.object-layout-rect {

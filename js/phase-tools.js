@@ -315,15 +315,17 @@
   if(!sourceGroup&&!sourceBoard.pages[sourcePage]){close();return}
   const fields=['pageNames','pageNotes','pageColors','pageBoardShapes','pageFieldBackgroundColors','pageFieldImageIds','pageFieldImageTints','pageFieldGuides','pageFieldSizes','pageMasterIds'];
   const indexes=selectedGroup?sourceBoard.pages.flatMap((_,i)=>sourceBoard.pageGroupIds[i]===sourceGroup?[i]:[]):[sourcePage];
+  const groupId=selectedGroup?createObjectId():null,entries=indexes.map(index=>({index,items:cloneConnectedObjects(sourceBoard.pages[index]),id:'seq-'+createObjectId()}));let copySequence;
+  try{copySequence=window.Bolxiv.motion.preparePhaseCopy(sourceBoard,entries,sourceGroup,groupId)}catch(error){close();notify(error.message);return}
   const before=JSON.stringify(destination);
   normalizePhaseGroups(destination);destination.pageFieldGuides=destination.pages.map((_,i)=>fieldGuides(destination,i));destination.pageFieldImageTints=destination.pages.map((_,i)=>fieldImageTint(destination,i));
-  let groupId=null;
-  if(selectedGroup){const copied=JSON.parse(JSON.stringify(selectedGroup));groupId=copied.id=createObjectId();copied.position=destination.pages.length;destination.phaseGroups.push(copied)}
-  for(const index of indexes){
-   destination.pages.push(cloneConnectedObjects(sourceBoard.pages[index]));destination.pageSequenceIds.push('seq-'+createObjectId());
+  if(selectedGroup){const copied=JSON.parse(JSON.stringify(selectedGroup));copied.id=groupId;copied.position=destination.pages.length;destination.phaseGroups.push(copied)}
+  for(const entry of entries){const index=entry.index;
+   destination.pages.push(entry.items);destination.pageSequenceIds.push(entry.id);
    for(const key of fields){const value=sourceBoard[key][index];destination[key].push(value&&typeof value==='object'?JSON.parse(JSON.stringify(value)):value)}
    destination.pageGroupIds.push(groupId);
   }
+  copySequence();
   const copiedLabel=selectedGroup?'フェーズグループ':'フェーズ';
   const historyEntry=contentHistoryStore.get(destination)||{history:[],future:[]};
   if(!historyEntry.history.length||!sameHistoryState(historyEntry.history.at(-1),before))historyEntry.history.push(before);
@@ -337,7 +339,7 @@
   sourceBoard=data;sourcePage=index;sourceGroup=groupId;menu.replaceChildren();
   const heading=document.createElement('p');heading.className='phase-content-copy-heading';heading.textContent='複製先のコンテンツ';
   const separator=createMenuSeparator('context-separator');
-  const hint=document.createElement('p');hint.className='phase-content-copy-hint';hint.textContent=groupId?'グループ名・共通メモ・配下の全フェーズを、複製先の末尾に新しいグループとして追加します。':'選ぶと末尾に複製します。オブジェクト・フィールド設定・背景・ノートを含みます。';menu.append(heading,separator,hint);
+  const hint=document.createElement('p');hint.className='phase-content-copy-hint';hint.textContent=groupId?'グループ名・共通メモ・配下の全フェーズを、複製先の末尾に新しいグループとして追加します。':'選ぶと末尾に複製します。オブジェクト・フィールド設定・背景・ノート・シーケンスを含みます。';menu.append(heading,separator,hint);
   contentBoards.forEach((board,index)=>{if(board===data)return;menu.append(createMenuAction({label:board.title||'コンテンツ'+(index+1),onInvoke:()=>copyTo(board)}))});
   if(!menu.querySelector('button')){const empty=document.createElement('p');empty.className='phase-content-copy-hint';empty.textContent='複製先のコンテンツがありません';menu.append(empty)}
   addPhoneMenuClose(menu,()=>close(true));menu._opener=anchor;setMenuOpen(menu,true,{trigger:button});

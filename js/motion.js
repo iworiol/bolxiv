@@ -1,4 +1,4 @@
-// PC-only sequence editor. Records persist separately from normal content and Drive data.
+// Shared sequence playback with desktop editing. Records persist separately from normal content and Drive data.
 (()=>{
  const desktop=matchMedia('(min-width:851px)');
  // A sequence-owned lane, never a layout object or position/appearance track.
@@ -16,7 +16,7 @@
  const sequenceHistories=new WeakMap(),removedSequenceObjects=new Map(),clipMembershipEpochs=new WeakMap();
  // Group editing composes phase-local drafts; it never turns layout objects into shared objects.
  let groupEditor=null,groupContext=null,groupSwitch=false,groupRebuilding=false;
- let referenceSelection=null;
+ let referenceSelection=null,clipNameEdit=null;
  const ghostFrames=new Map();
  const groupPreviewCache=new Map();let groupLayoutDirty=false,playbackRangeRevision=0,playbackRangeCache=null;
  const groupRecords=new Map(),groupHistories=new Map(),groupViews=new Map(),groupStructures=new Map();
@@ -31,7 +31,7 @@
  }
  function groupSpans(){
   let offset=0;return groupMembers(groupEditor.id).filter(id=>data.pageBoardShapes[data.pageSequenceIds.indexOf(id)]!=='image4').map(id=>{
-   const index=data.pageSequenceIds.indexOf(id),items=data.pages[index],valid=new Set(items.filter(item=>sequenceTarget(item)&&!item.locked).map(item=>item.id));let value=editableSequence(id);
+   const index=data.pageSequenceIds.indexOf(id),items=sequenceObjects(data.pages[index]),valid=new Set(items.filter(item=>sequenceTarget(item)&&!item.locked).map(item=>item.id));let value=editableSequence(id);
    if(!value){value={time:0,starts:[],bases:new Map(),tracks:new Map(),motions:new Map(),activeMotions:new Map()};drafts.set(id,value)}
    const end=Math.max(0,...value.starts.filter(clip=>castClip(clip)||valid.has(clip.objectId)).map(clip=>clip.end)),span={id,index,items,value,end,length:Math.max(1000,end),offset,name:data.pageNames[index]||'フェーズ'};offset+=span.length;return span;
   });
@@ -65,17 +65,12 @@
   const previous=new Map((groupContext?.units||[]).map(unit=>[unit.key,unit]));for(const unit of units){const old=previous.get(unit.key);if(old){unit.track=old.track;unit.row=old.row;unit.toggle=old.toggle}}record.links=[];record.order=units.map(unit=>unit.key);const visibleUnits=units.map(unit=>({...unit,allRefs:unit.refs,refs:unit.refs.filter(ref=>sequenceTarget(ref.item))})).filter(unit=>unit.refs.length);groupContext={spans,members,typeGroups,units:visibleUnits,total:spans.reduce((sum,span)=>sum+span.length,0)};
  }
  function groupSnapshot(){return {record:structuredClone(groupRecord()),phases:groupContext.spans.map(span=>[span.id,encodeDraft(span.value)])}}
- function groupHistory(){const key=groupRecordKey(groupEditor.id);let state=groupHistories.get(key);if(!state){state={current:JSON.stringify(groupSnapshot()),undo:[],redo:[]};groupHistories.set(key,state)}return state}
+ function groupHistory(){const key=groupRecordKey(groupEditor.id);let state=groupHistories.get(key);if(!state){state={current:JSON.stringify(groupSnapshot())};groupHistories.set(key,state)}return state}
  function saveGroupEdit(){
-  buildGroupContext();const state=groupHistory(),next=JSON.stringify(groupSnapshot());if(next!==state.current){state.undo.push(state.current);if(state.undo.length>100)state.undo.shift();state.redo=[];state.current=next}
+  buildGroupContext();const state=groupHistory(),next=JSON.stringify(groupSnapshot());if(next!==state.current){rememberCrossPhaseEdit(JSON.parse(state.current),JSON.parse(next));state.current=next}
   queueSequenceWrite(groupRecordKey(groupEditor.id),structuredClone(groupRecord()));updateHistoryButtons();
  }
  function rememberGroupView(){if(groupEditor&&groupContext&&draft&&!unsupported)groupViews.set(groupRecordKey(groupEditor.id),{...captureEditorView(),phaseId:data.pageSequenceIds[data.page]})}
- function groupHistoryAction(forward){
-  if(!groupContext||pointerDrag||timeDrag)return;const state=groupHistory(),from=forward?state.redo:state.undo,to=forward?state.undo:state.redo;if(!from.length)return;
-  pausePlayback();const saved=captureEditorView();rememberGroupView();to.push(state.current);state.current=from.pop();const value=JSON.parse(state.current);groupRecords.set(groupRecordKey(groupEditor.id),structuredClone(value.record));
-  for(const [id,record]of value.phases){const next=decodeDraft(record);drafts.set(id,next);queueSequenceWrite(id,record)}queueSequenceWrite(groupRecordKey(groupEditor.id),value.record);owner=page=null;refresh();restoreEditorView(saved);notify(forward?'グループの編集をやり直しました':'グループの編集を元に戻しました');
- }
  function rememberGroupPreview(){
   clearReferenceSelection();
   if(!groupContext||!preview||unsupported)return;const id=data.pageSequenceIds[data.page];groupPreviewCache.delete(id);groupPreviewCache.set(id,{owner:data,page:current(),node:preview,objects:new Map(objects),lookup:view.connectionLookup,followers:view.connectedFollowers,lines:view.connectedLines,cast:view.castPreview});while(groupPreviewCache.size>6)groupPreviewCache.delete(groupPreviewCache.keys().next().value);
@@ -94,10 +89,12 @@
   node.style.top=ref?.compact?(key?(ref.lane*15+7.5)+'px':(ref.lane*15+1.5)+'px'):split?(key?(ref.lane?75:25)+'%':'calc('+(ref.lane?75:25)+'% - 6px)'):(key?'50%':'calc(50% - 12px)');
  }
  function registerGroupRow(unit,phaseId){
+  if(!desktop.matches)return;
   const refs=unit.refs.filter(ref=>ref.span.id===phaseId);unit.row.dataset.id=refs[0]?.item.id||'@group-row:'+unit.key;
   for(const ref of refs){rows.set(ref.item.id,{id:ref.item.id,track:unit.track,label:ref.item.label||objectTitle(ref.item),markers:new Map(),ref});if(!draft.motions.has(ref.item.id))draft.motions.set(ref.item.id,[]);for(const frame of draft.tracks.get(ref.item.id)||[])renderMarker(ref.item.id,frame.time)}
  }
  function updateGroupRowPresence(){
+  if(!desktop.matches)return;
   if(!groupContext)return;const id=data.pageSequenceIds[data.page];for(const unit of groupContext.units){unit.row?.classList.toggle('motion-phase-absent',!unit.refs.some(ref=>ref.span.id===id));if(!unit.manualLink||!unit.row)continue;
    const present=unit.refs.filter(ref=>ref.span.id===id),fallback=unit.refs.filter(ref=>ref.span.index<data.page).at(-1)||unit.refs[0],refs=unit.labelGroups?unit.labelGroups.map(group=>group.find(ref=>ref.span.id===id)||group.filter(ref=>ref.span.index<data.page).at(-1)||group[0]):present.length?present:unit.refs.filter(ref=>ref.span.id===fallback.span.id),label=unit.row.querySelector('.motion-track-label'),signature=JSON.stringify(refs.map(ref=>[ref.key,ref.span.id!==id,ref.item.label,layerObjectIcon(ref.item)]));
    if(label.dataset.memberSignature===signature)continue;label.dataset.memberSignature=signature;label.replaceChildren();label.classList.toggle('motion-paired-label',refs.length===2);
@@ -105,25 +102,33 @@
   }
  }
  function updateGroupPhaseCaption(){
+  if(!desktop.matches)return;
   updateGroupRowVisibility();updateGroupRowPresence();const id=data.pageSequenceIds[data.page];for(const node of view.groupBoundaries.children)node.classList.toggle('active',node.dataset.phaseId===id);
-  const ignored=groupMembers(groupEditor.id).length-groupContext.spans.length;view.groupNote.textContent='編集中：'+(data.pageNames[data.page]||'フェーズ')+'（時刻はフェーズ内）'+(ignored?'／2×2 '+ignored+'件は対象外':'');updateSelectionLabel();
+  updateSelectionLabel();
  }
  function updateGroupRowVisibility(){
+  if(!desktop.matches)return;
   if(!groupContext)return;const phaseId=data.pageSequenceIds[data.page],editId=groupEditor.editPhaseId||phaseId,collapsed=new Set(groupRecord().collapsedTypes||[]),groups=new Map();
   for(const unit of groupContext.units){if(unit.typeGroup){if(!groups.has(unit.typeGroup))groups.set(unit.typeGroup,[]);groups.get(unit.typeGroup).push(unit)}else if(unit.row)unit.row.style.display=unit.refs.length>1||unit.refs.some(ref=>ref.span.id===editId)?'':'none'}
-  for(const [kind,units]of groups){const present=units.filter(unit=>unit.refs.some(ref=>ref.span.id===phaseId)),head=present[0]||units[0],expanded=present.length>0&&!collapsed.has(kind);for(const unit of units){unit.groupHead=unit===head;unit.placeholder=!present.length&&unit===head;unit.row.style.display=present.length?(unit.refs.some(ref=>ref.span.id===phaseId)&&(expanded||unit===head)?'':'none'):(unit===head?'':'none');unit.row.classList.toggle('motion-type-empty',unit.placeholder);if(unit.compact){unit.row.style.height=Math.max(30,present.length&&expanded?unit.refs.length*15:30)+'px';unit.row.classList.toggle('motion-compact-collapsed',!expanded)}decorateGroupTypeRow(unit);const label=unit.row.querySelector('.motion-track-label');if(unit.placeholder){label.setAttribute('aria-disabled','true');label.title='このフェーズには対象がありません'}else{label.removeAttribute('aria-disabled');label.title=unit.refs.map(ref=>ref.span.name+'：'+(ref.item.label||objectTitle(ref.item))).join('\n')}}if(head.toggle){head.toggle.disabled=!present.length;head.toggle.title=present.length?'同じ種類のオブジェクトを開閉':'このフェーズには対象がありません';updateDisclosureControl(head.toggle,expanded);head.toggle.textContent=expanded?'▾':'▸';head.row.querySelector('.motion-type-count').textContent=String(present.reduce((count,unit)=>count+unit.refs.filter(ref=>ref.span.id===phaseId).length,0))}}
+  for(const [kind,units]of groups){const present=units.filter(unit=>unit.refs.some(ref=>ref.span.id===phaseId)),head=present[0]||units[0],expanded=present.length>0&&!collapsed.has(kind);for(const unit of units){unit.groupHead=unit===head;unit.placeholder=!present.length&&unit===head;unit.row.style.display=present.length?(unit.refs.some(ref=>ref.span.id===phaseId)&&(expanded||unit===head)?'':'none'):(unit===head?'':'none');unit.row.classList.toggle('motion-type-empty',unit.placeholder);if(unit.compact){unit.row.style.height=Math.max(30,present.length&&expanded?unit.refs.length*15:30)+'px';unit.row.classList.toggle('motion-compact-collapsed',!expanded)}decorateGroupTypeRow(unit);const label=unit.row.querySelector('.motion-track-label');if(unit.placeholder){label.setAttribute('aria-disabled','true');label.title='このフェーズには対象がありません'}else{label.removeAttribute('aria-disabled');label.title=unit.refs.map(ref=>ref.span.name+'：'+(ref.item.label||objectTitle(ref.item))).join('\n')}}if(head.toggle){head.toggle.disabled=!present.length;head.toggle.title=present.length?'同じ種類のオブジェクトを開閉':'このフェーズには対象がありません';updateDisclosureControl(head.toggle,expanded,head.toggle);head.row.querySelector('.motion-type-count').textContent=String(present.reduce((count,unit)=>count+unit.refs.filter(ref=>ref.span.id===phaseId).length,0))}}
  }
  function activateGroupPhase(id,time=0,{editing=true}={}){
+  clipNameEdit?.finish(false);
   const span=groupContext?.spans.find(span=>span.id===id);if(!span)return;
   if(editing){groupEditor.editPhaseId=id;updateGroupRowVisibility()}
   if(span.index===data.page&&owner===data&&page===current()&&ownerGroup===groupKey(groupEditor.id)){setTime(time,{snap:false});return}
   // The group row layout and scroll extent are unchanged at a phase boundary.
   pausePlayback();cancelCoordinatePreview();closeSequenceMenu();rememberGroupPreview();viewRestoreToken++;clearKeySelection();selectedObjects.clear();selectedClips.clear();objectAnchor=null;recordingBand=selectedBand=null;view.root.style.removeProperty('--motion-cursor-color');
-  for(const row of rows.values())for(const node of row.markers.values())node.remove();
   data.page=span.index;data.activePhaseGroup=null;selected=null;selectedIds=[];selectedPhaseIndexes=[];phaseSelectionOwner=data;owner=data;page=current();ownerGroup=groupKey(groupEditor.id);mountedPhaseId=id;draft=span.value;unsupported=false;groupLayoutDirty=true;picked=null;pickedItem=null;activeKey=null;
+  // Prepare the cold canvas before replacing timeline markers. Snapshot style reads
+  // must not force layout of newly rebuilt timeline rows twice at this boundary.
+  if(!restoreGroupPreview()){objects.clear();renderSingle(null,{canvasOnly:true});snapshot()}
+  if(desktop.matches){
+  for(const row of rows.values())for(const node of row.markers.values())node.remove();
   const castTrack=view.castRows.querySelector('.motion-track');rows.clear();rows.set(castRowId,{id:castRowId,track:castTrack,label:'キャストバー',markers:new Map()});view.buildingTracks=true;
   try{for(const unit of groupContext.units)registerGroupRow(unit,id);renderStarts()}finally{view.buildingTracks=false}
-  if(!restoreGroupPreview()){objects.clear();renderSingle(null,{canvasOnly:true});snapshot()}
+  }
+  if(!desktop.matches)renderStarts();
   selectObject(null);setTime(time,{snap:false});updateGroupPhaseCaption();document.dispatchEvent(new Event('sequence-phase-changed'));scheduleBoardSave(true);
  }
  function seekGroupTime(time){
@@ -146,8 +151,19 @@
   selectObject(target.item.id);setTime(time,{snap:false});persistDraft();notify(source.span.name+'の'+(end?'開始':'終了')+'位置を、'+(end?'最後':'最初')+'の位置キーに反映しました。');
  }
  function keyLayoutPosition(id,frame){
-  const item=current().find(item=>item.id===id),error=!item||!draft.tracks.get(id)?.includes(frame)?'対象のキーが見つかりません。':item.locked?'ロック中のオブジェクトの位置は変更できません。':(supportsCenterFollow(item)&&item.followTargetId)||(item.type==='segment'&&(item.lineConnections?.start||item.lineConnections?.end))?'接続先に位置が従うため、接続先のオブジェクトで位置を合わせてください。':null;
+  const item=sequenceObjects(current()).find(item=>item.id===id),error=!item||!draft.tracks.get(id)?.includes(frame)?'対象のキーが見つかりません。':item.locked?'ロック中のオブジェクトの位置は変更できません。':(supportsCenterFollow(item)&&item.followTargetId)||(item.type==='segment'&&(item.lineConnections?.start||item.lineConnections?.end))?'接続先に位置が従うため、接続先のオブジェクトで位置を合わせてください。':null;
   return {item,error};
+ }
+ let copiedPosition=null;
+ function copyHeadPosition(id){
+  const item=sequenceObjects(current()).find(item=>item.id===id);if(!item)return;
+  const position=positionAt(item);copiedPosition={x:position.x,y:position.y};notify('ヘッド位置の座標をコピーしました。');
+ }
+ function pasteKeyPosition(id,frame){
+  if(!copiedPosition||playback||pointerDrag||timeDrag)return;
+  const {item,error}=keyLayoutPosition(id,frame);if(error){notify(error);return}
+  sequenceHistory();Object.assign(frame,copiedPosition);if(!draft.bases.has(id))draft.bases.set(id,{x:item.x,y:item.y});
+  setTime(draft.time,{snap:false});persistDraft();notify('選択したキーへ位置を貼り付けました。');
  }
  function alignKeyToLayout(id,frame){
   if(!active||playback||pointerDrag||timeDrag||selectedKeyRecords().length!==1)return;const {item,error}=keyLayoutPosition(id,frame);if(error){notify(error);return}
@@ -176,9 +192,9 @@
  function selectReferenceUnit(unit){
   if(!groupContext||playback||pointerDrag||timeDrag)return;
   const at=groupContext.spans.findIndex(span=>span.id===data.pageSequenceIds[data.page]),before=unit.refs.filter(ref=>groupContext.spans.indexOf(ref.span)<at).at(-1),ref=before||unit.refs.find(ref=>groupContext.spans.indexOf(ref.span)>at);if(!ref)return;
-  selectObject(null);const time=before?ref.span.length:0,lookup=new Map(ref.span.items.map(item=>[item.id,item])),read=item=>followObjectPosition(item,lookup,target=>rawPositionAt(target,time,ref.span.value)),pose=segmentConnectionPose(ref.item,lookup,read)||read(ref.item),state=appearanceAt(ref.item,time,ref.span.value);
+  selectObject(null);const time=before?ref.span.length:0,lookup=new Map(ref.span.items.map(item=>[item.id,item])),read=item=>followObjectPosition(item,lookup,target=>rawPositionAt(target,time,ref.span.value)),pose=segmentConnectionPose(ref.item,lookup,read)||read(ref.item),state=appearanceAt(ref.item,time,ref.span.value),transform=transformAt(ref.item,time,ref.span.value);
   const visual={...ref.item,id:'sequence-reference-ghost',x:pose.x,y:pose.y,visible:true,...(Number.isFinite(pose.width)?{width:pose.width,rotation:pose.rotation}:{})},node=createCanvasObjectVisual(visual,ref.span.items.indexOf(ref.item),[]),label=ref.span.name+'の'+(before?'終了':'開始')+'状態（参照専用）';
-  node.classList.remove('obj');node.classList.add('motion-object','motion-object-ghost','motion-reference-ghost');node.removeAttribute('data-id');node.style.setProperty('display','block','important');const scale=state.scale>.001?state.scale:1;if(scale!==1)node.style.transform=(node.style.transform||'translate(-50%,-50%)')+' scale('+scale+')';node.title=label;node.setAttribute('aria-label',label);node.inert=true;
+  node.classList.remove('obj');node.classList.add('motion-object','motion-object-ghost','motion-reference-ghost');node.removeAttribute('data-id');node.style.setProperty('display','block','important');const combined=state.scale*transform.scale,scale=combined>.001?combined:1;node.style.transform=(node.style.transform||'translate(-50%,-50%)')+(transform.rotation?' rotate('+transform.rotation+'deg)':'')+(scale!==1?' scale('+scale+')':'');node.title=label;node.setAttribute('aria-label',label);node.inert=true;
   (preview.querySelector('.motion-objects')||preview).append(node);updateGhostFrame(node);const caption=document.createElement('div');caption.className='motion-reference-label';caption.textContent=ref.span.name+'｜'+(before?'終了':'開始')+'状態';view.preview.append(caption);referenceSelection={unitKey:unit.key,node,caption};unit.row.classList.add('selected');unit.row.querySelector('.motion-track-label').classList.add('selected');unit.row.querySelector('.motion-track-label').setAttribute('aria-pressed','true');view.empty.hidden=false;view.empty.textContent='このフェーズにはありません。'+label+'を確認表示しています。';
  }
  function canDropGroupRows(unit){
@@ -227,6 +243,7 @@
   if(!groupContext||!canReorderRows())return;
   closeSequenceMenu();sequenceMenu.setAttribute('aria-label','グループタイムラインの操作');sequenceMenu._opener=view.root.querySelector('.motion-timeline-caption');sequenceMenu.replaceChildren();if(unit){sequenceMenu.append(createMenuAction({label:unit.lower?'上側へ戻す':'下側へ移動',onInvoke:()=>{closeSequenceMenu();moveGroupRowsLower(unit,!unit.lower)}}),createMenuSeparator())}sequenceMenu.append(createMenuAction({label:'登場フェーズ数で整列',onInvoke:()=>{closeSequenceMenu();sortGroupRowsByPresence()}}));sequenceMenu.append(createMenuAction({label:'種類で整列',onInvoke:()=>{closeSequenceMenu();sortGroupRows()}}));
   if(unit){const candidates=groupMergeCandidates(unit);if(!unit.lower&&!unit.typeGroup)sequenceMenu.append(createMenuSeparator(),createMenuAction({label:'同じ行にまとめる…',disabled:!candidates.length,onInvoke:()=>showGroupMergeMenu(event,unit)}));if(unit.manualLink)sequenceMenu.append(createMenuAction({label:'行のまとめを解除',onInvoke:()=>{closeSequenceMenu();separateGroupRow(unit)}}))}
+  if(unit){const ref=unit.refs.find(ref=>ref.span.index===data.page);if(ref)sequenceMenu.append(createMenuSeparator(),createMenuAction({label:'位置をコピー',onInvoke:()=>{closeSequenceMenu();copyHeadPosition(ref.item.id)}}))}
   prepareMenuPresentation(sequenceMenu);setMenuOpen(sequenceMenu,true);sequenceMenu.style.left=Math.min(event.clientX,innerWidth-sequenceMenu.offsetWidth-8)+'px';sequenceMenu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-sequenceMenu.offsetHeight-8))+'px';
  }
  function applyGroupRowRatio(){
@@ -243,6 +260,7 @@
   return bar;
  }
  function renderGroupRows(){
+  if(!desktop.matches)return;
   view.groupForeignCache?.clear();view.buildingTracks=true;appendTimelineRow(castRowId,'キャストバー');
   for(const kind of ['shared','single']){if(kind==='single')view.rows.append(createGroupRowResize());const section=document.createElement('div');section.className='motion-row-section';section.dataset.rowSection=kind;section.setAttribute('role','region');section.setAttribute('aria-label',kind==='shared'?'上側のオブジェクト':'下側のオブジェクト');view.rows.append(section)}
   for(const unit of groupContext.units){const kind=groupRowBucket(unit)===0?'shared':'single';const ref=unit.refs.find(ref=>ref.span.id===data.pageSequenceIds[data.page]),id=ref?.item.id||'@group-row:'+unit.key,first=unit.refs[0];appendTimelineRow(id,first.item.label||objectTitle(first.item),first.item);const row=rows.get(id);unit.track=row.track;unit.row=row.track.closest('.motion-track-row');unit.row.classList.toggle('motion-compact-type',!!unit.compact);view.rows.querySelector('[data-row-section='+kind+']').append(unit.row);unit.row.dataset.groupMembers=JSON.stringify(unit.refs.map(ref=>[ref.span.id,ref.item.id]));bindGroupRow(unit.row.querySelector('.motion-track-label'),unit);decorateGroupTypeRow(unit);
@@ -277,8 +295,8 @@
   bindMenuOutsideDismiss({menu,inside:[button],closeOnScroll:'user',onDismiss:closePhaseJump});
  }
  function renderGroupBoundaries(){
-  closePhaseJump();view.groupBoundaries.replaceChildren();view.groupLines.replaceChildren();view.groupNote.hidden=!groupContext;view.groupPhaseHeader.hidden=!groupContext;view.root.classList.toggle('motion-group-editing',!!groupContext);if(!groupContext)return;const ignored=groupMembers(groupEditor.id).length-groupContext.spans.length;
-  view.groupNote.textContent='編集中：'+(data.pageNames[data.page]||'フェーズ')+'（時刻はフェーズ内）'+(ignored?'／2×2 '+ignored+'件は対象外':'');
+  if(!desktop.matches)return;
+  closePhaseJump();view.groupBoundaries.replaceChildren();view.groupLines.replaceChildren();view.groupPhaseHeader.hidden=!groupContext;view.root.classList.toggle('motion-group-editing',!!groupContext);if(!groupContext)return;
   for(const span of groupContext.spans){const mark=document.createElement('button');mark.type='button';mark.dataset.phaseId=span.id;mark.className='motion-phase-span'+(span.id===data.pageSequenceIds[data.page]?' active':'');mark.style.left='calc(var(--motion-second-width) * '+span.offset/1000+')';mark.style.width='calc(var(--motion-second-width) * '+span.length/1000+')';mark.textContent=span.name+(span.end?'':'（空・編集用1秒）');mark.title=span.name+'／'+seconds(span.offset)+'〜'+seconds(span.offset+span.length)+'秒';mark.onclick=()=>activateGroupPhase(span.id,0);view.groupBoundaries.append(mark);if(span.offset){const line=document.createElement('span');line.style.left='calc(var(--motion-second-width) * '+span.offset/1000+')';view.groupLines.append(line)}}
  }
  let layoutSwapStates=new WeakMap();
@@ -310,27 +328,50 @@
   // The layout stack holds at most 100 operations. Older transpositions are not needed.
   let oldest=next;for(let i=0;i<100&&oldest.previous;i++)oldest=oldest.previous;oldest.previous=null;
  }
+ function applyLayoutSequenceOperation(operation,forward){
+  if(operation.kind!=='group-mode'){swapSequenceObjects(operation.sequenceId,operation.ids);return}
+  const value=editableSequence(operation.sequenceId)||decodeDraft(operation.before),ids=new Set(operation.ids),source=forward?null:decodeDraft(operation.before);
+  value.starts=value.starts.filter(clip=>!ids.has(clip.objectId));if(source)value.starts.push(...source.starts.filter(clip=>ids.has(clip.objectId)));
+  if(source){const groups=new Set(source.starts.filter(c=>ids.has(c.objectId)).map(c=>c.clipGroupId).filter(Boolean)),originals=new Map(source.starts.map(c=>[c.id,c]));for(const clip of value.starts){const old=originals.get(clip.id);if(!clip.clipGroupId&&old&&groups.has(old.clipGroupId)){clip.clipGroupId=old.clipGroupId;if(old.clipGroupColor)clip.clipGroupColor=old.clipGroupColor}}}
+  for(const key of ['bases','tracks','motions','activeMotions'])for(const id of ids){value[key].delete(id);if(source?.[key].has(id))value[key].set(id,source[key].get(id))}
+  if(value.order)value.order=value.order.filter(id=>!ids.has(id));if(source?.order){value.order=value.order||[];for(const [i,id]of source.order.entries())if(ids.has(id)){const next=source.order.slice(i+1).find(id=>value.order.includes(id)),at=next?value.order.indexOf(next):value.order.length;value.order.splice(at,0,id)}}
+  drafts.set(operation.sequenceId,value);sequenceHistories.delete(value);groupHistories.clear();groupPreviewCache.clear();phaseViewStates.delete(operation.sequenceId);invalidatePlaybackRange();queueSequenceWrite(operation.sequenceId,encodeDraft(value));
+ }
+ function prepareGroupMode(members,next){
+  assertSequenceReady();const changing=members.some(o=>o.sequenceUnified) !== next,id=data.pageSequenceIds[data.page],value=editableSequence(id),ids=[...members.map(o=>o.id),...members.map(o=>o.sequenceGroupId).filter(Boolean)],set=new Set(ids),hasData=!!(changing&&value&&(value.starts.some(c=>set.has(c.objectId))||ids.some(id=>value.bases.has(id)||(value.tracks.get(id)||[]).length)));
+  const operation=changing&&value?{kind:'group-mode',sequenceId:id,ids,before:structuredClone(encodeDraft(value))}:null;
+  return {hasData,apply(){if(!operation)return;applyLayoutSequenceOperation(operation,true);layoutSwapStates.set(data,{previous:layoutHistoryState(data),operation});let oldest=layoutHistoryState(data);for(let i=0;i<100&&oldest.previous;i++)oldest=oldest.previous;oldest.previous=null}};
+ }
  function restoreLayoutHistory(previous,next,target){
-  const source=layoutHistoryState(previous);if(source!==target){const ancestors=new Set([null]);for(let at=source;at;at=at.previous)ancestors.add(at);const forward=[];let common=target;while(!ancestors.has(common)){forward.push(common);common=common.previous}for(let at=source;at!==common;at=at.previous)swapSequenceObjects(at.operation.sequenceId,at.operation.ids);for(const at of forward.reverse())swapSequenceObjects(at.operation.sequenceId,at.operation.ids)}
+  const source=layoutHistoryState(previous);if(source!==target){const ancestors=new Set([null]);for(let at=source;at;at=at.previous)ancestors.add(at);const forward=[];let common=target;while(!ancestors.has(common)){forward.push(common);common=common.previous}for(let at=source;at!==common;at=at.previous)applyLayoutSequenceOperation(at.operation,false);for(const at of forward.reverse())applyLayoutSequenceOperation(at.operation,true)}
   if(target)layoutSwapStates.set(next,target);else layoutSwapStates.delete(next);
  }
- function sequenceHistory(){if(groupContext)return groupHistory();let state=sequenceHistories.get(draft);if(!state){state={current:JSON.stringify(encodeDraft(draft)),undo:[],redo:[]};sequenceHistories.set(draft,state)}return state}
- function rememberSequenceEdit(value){if(groupContext){saveGroupEdit();return}groupHistories.clear();const state=sequenceHistory(),next=JSON.stringify(value);if(next!==state.current){state.undo.push(state.current);if(state.undo.length>100)state.undo.shift();state.redo=[];state.current=next}updateHistoryButtons()}
- function sequenceCanHistory(forward){return active&&!unsupported&&draft&&!pointerDrag&&!timeDrag&&!reorderSource&&(forward?sequenceHistory().redo:sequenceHistory().undo).length>0}
+ function sequenceHistory(){if(groupContext)return groupHistory();let state=sequenceHistories.get(draft);if(!state){state={current:JSON.stringify(encodeDraft(draft))};sequenceHistories.set(draft,state)}return state}
+ let crossPhaseHistories=new WeakMap();
+ function crossPhaseHistory(){let state=crossPhaseHistories.get(data);if(!state){state={undo:[],redo:[]};crossPhaseHistories.set(data,state)}return state}
+ function sequenceHistoryLabel(forward){
+  if(historyTarget==='playlist')return 'プレイリスト';
+  const entry=(forward?crossPhaseHistory().redo:crossPhaseHistory().undo).at(-1);if(!entry)return 'シーケンス';
+  const index=data.pageSequenceIds.indexOf(entry.phaseId),phase=data.pageNames[index]||'フェーズ',group=data.phaseGroups.find(group=>group.id===entry.groupId);
+  return group?group.name+' ／ '+phase:phase;
+ }
+ function rememberCrossPhaseEdit(before,after){
+  const phaseId=data.pageSequenceIds[data.page],groupId=groupEditor?.id||null;
+  const old=groupId?new Map(before.phases):new Map([[phaseId,before]]),next=groupId?new Map(after.phases):new Map([[phaseId,after]]);
+  const phases=[...next].filter(([id,value])=>JSON.stringify(old.get(id))!==JSON.stringify(value)).map(([id,value])=>({id,before:old.get(id),after:value}));
+  const state=crossPhaseHistory();state.undo.push({phaseId,groupId,phases,beforeGroup:groupId?before.record:null,afterGroup:groupId?after.record:null});if(state.undo.length>100)state.undo.shift();state.redo=[];
+ }
+ function rememberSequenceEdit(value){if(groupContext){saveGroupEdit();return}groupHistories.clear();const state=sequenceHistory(),next=JSON.stringify(value);if(next!==state.current){rememberCrossPhaseEdit(JSON.parse(state.current),value);state.current=next}updateHistoryButtons()}
+ function sequenceCanHistory(forward){return desktop.matches&&active&&!pointerDrag&&!timeDrag&&!reorderSource&&!playback&&(forward?crossPhaseHistory().redo:crossPhaseHistory().undo).length>0}
  function sequenceHistoryAction(forward){
-  if(groupContext){groupHistoryAction(forward);return}
-  if(!sequenceCanHistory(forward))return;closeSequenceMenu();pausePlayback();
-  const state=sequenceHistory(),from=forward?state.redo:state.undo,to=forward?state.undo:state.redo,time=draft.time,id=picked,objectIds=[...selectedObjects],band=selectedBand,recording=recordingBand,clips=[...selectedClips],activeMotions=new Map(draft.activeMotions);
-  const scroll=[...view.root.querySelectorAll('.motion-timeline-scroll,.motion-row-section,.motion-horizontal-scroll,.motion-properties-body')].map(node=>({node,top:node.scrollTop,left:node.scrollLeft}));
-  const keys=[...selectedKeys.values()].map(key=>({id:key.id,time:key.frame.time}));
-  const membershipBefore=clipMembershipSnapshot(draft);to.push(state.current);state.current=from.pop();Object.assign(draft,decodeDraft(JSON.parse(state.current)),{time});markClipMembershipChanges(draft,membershipBefore);
-  for(const [id,motion]of activeMotions)if(draft.motions.get(id)?.some(item=>item.id===motion))draft.activeMotions.set(id,motion);
-  owner=page=null;refresh();
-  selectRecordingBand(draft.starts.find(group=>group.id===recording));
-  const selectedGroup=draft.starts.find(group=>group.id===band);if(selectedGroup)selectRecordingBand(selectedGroup,{inspect:true});else if(id&&rows.has(id))selectObject(id,{objectIds});
-  for(const key of keys){const frame=draft.tracks.get(key.id)?.find(frame=>frame.time===key.time),node=rows.get(key.id)?.markers.get(key.time);if(frame&&node)pickKey(key.id,frame,node,true)}
-  for(const clip of clips)if(draft.starts.some(group=>group.id===clip))selectedClips.add(clip);updateClipSelection();setTime(time,{snap:false});for(const saved of scroll){saved.node.scrollTop=saved.top;saved.node.scrollLeft=saved.left}
-  persistDraft();notify(forward?'シーケンスの操作をやり直しました':'シーケンスの操作を元に戻しました');
+  if(!sequenceCanHistory(forward))return;
+  const journal=crossPhaseHistory(),from=forward?journal.redo:journal.undo,to=forward?journal.undo:journal.redo,entry=from.at(-1);
+  const index=data.pageSequenceIds.indexOf(entry.phaseId);if(index<0){from.pop();updateHistoryButtons();notify('対象フェーズが削除されているため履歴を適用できません。');return}
+  closeSequenceMenu();pausePlayback();rememberEditorView();rememberGroupView();const saved=mountedPhaseId===entry.phaseId&&groupEditor?.id===(entry.groupId||undefined)?captureEditorView():null;
+  for(const phase of entry.phases){if(!data.pageSequenceIds.includes(phase.id))continue;const record=forward?phase.after:phase.before;if(!record)continue;const value=decodeDraft(record);drafts.set(phase.id,value);queueSequenceWrite(phase.id,record)}
+  if(entry.groupId){const key=groupRecordKey(entry.groupId),record=structuredClone(forward?entry.afterGroup:entry.beforeGroup);groupRecords.set(key,record);queueSequenceWrite(key,record)}
+  from.pop();to.push(entry);groupHistories.clear();groupPreviewCache.clear();invalidatePlaybackRange();groupEditor=entry.groupId&&data.phaseGroups.some(group=>group.id===entry.groupId)?{id:entry.groupId,board:data,editPhaseId:entry.phaseId}:null;
+  data.page=index;data.activePhaseGroup=null;selected=null;selectedIds=[];pickedItem=null;owner=page=null;refresh();if(saved)restoreEditorView(saved);updateHistoryButtons();scheduleBoardSave(true);notify((data.pageNames[index]||'フェーズ')+'の変更を'+(forward?'やり直しました':'元に戻しました'));return;
  }
  const sequenceObject=item=>!!item;
  const sequenceTarget=item=>sequenceObject(item)&&item.sequenceExcluded!==true;
@@ -347,11 +388,27 @@
  ].map(([type,definition])=>[type,Object.freeze({type,...definition})])));
  const appearanceAction=type=>Object.hasOwn(appearanceActions,type)?appearanceActions[type]:null;
  const defaultEffectDuration=type=>appearanceAction(type)?.duration?.defaultValue||0;
- const effectDuration=frame=>appearanceAction(frame.appearance?.type)?.duration?frame.appearance.duration:0;
+ const appearanceEffectDuration=frame=>appearanceAction(frame.appearance?.type)?.duration?frame.appearance.duration:0;
+ const transformActions=Object.freeze({scale:Object.freeze({label:'拡大・縮小',parameter:'サイズ',unit:'％',min:0,max:400,step:1,initial:100,minimumDuration:0}),rotate:Object.freeze({label:'回転',parameter:'回転量',unit:'°',min:-720,max:720,step:1,initial:0,minimumDuration:0})});
+ const transformSupported=item=>!!item&&!(item.type==='segment'&&(item.lineConnections?.start||item.lineConnections?.end));
+ const effectDuration=frame=>Math.max(appearanceEffectDuration(frame),...(frame.effects||[]).map(effect=>effect.duration));
+ function transformAt(item,time=draft?.time||0,value=draft){
+  const state={scale:1,rotation:0};if(item.locked||item.sequenceExcluded===true||!transformSupported(item))return state;
+  let scale=null,rotation=null;const sample=(channel,at)=>channel.duration===0?channel.to:channel.from+(channel.to-channel.from)*Math.max(0,Math.min(1,(at-channel.time)/channel.duration));
+  for(const frame of value?.tracks.get(item.id)||[]){if(frame.time>time)break;for(const effect of frame.effects||[]){const previous=effect.type==='scale'?scale:rotation,from=effect.from??(previous?sample(previous,frame.time):effect.type==='scale'?1:0),to=effect.type==='scale'?effect.value/100:from+effect.value,channel={from,to,time:frame.time,duration:effect.duration};if(effect.type==='scale')scale=channel;else rotation=channel}}
+  if(scale)state.scale=Math.round(sample(scale,time)*10000)/10000;if(rotation)state.rotation=Math.round(sample(rotation,time)*10000)/10000;return state;
+ }
+ function validateTransformEffects(frame,end){
+  if(frame.moveMethod!==undefined&&!['linear','in','out','in-out'].includes(frame.moveMethod))throw Error('移動方法が不正です');
+  if(frame.effects===undefined)return;
+  if(!Array.isArray(frame.effects)||frame.effects.length>1||new Set(frame.effects.map(effect=>effect?.type)).size!==frame.effects.length)throw Error('エフェクトの種類が重複または不正です');
+  for(const effect of frame.effects){const action=transformActions[effect?.type];if(!action||!Number.isFinite(effect.value)||effect.value<action.min||effect.value>action.max||!Number.isInteger(effect.duration)||effect.duration<action.minimumDuration||effect.duration>60000||frame.time+effect.duration>end||effect.from!==undefined&&(effect.type!=='scale'||!Number.isFinite(effect.from)||effect.from<0||effect.from>4))throw Error('エフェクトの設定値または所要時間が不正です')}
+ }
+
  function readAppearanceDuration(input){return Math.round(Number(input.value)*1000/appearanceDurationParameter.step)*appearanceDurationParameter.step}
  function validAppearanceDuration(action,duration,time,end){return !!action?.duration&&Number.isInteger(duration)&&duration>=action.duration.min&&duration<=action.duration.max&&time+duration<=end}
  function writeAppearance(frame,action,duration){frame.visible=action.visible;if(action.duration)frame.appearance={type:action.type,duration};else delete frame.appearance}
- function appearanceOptionsMarkup(){return '<option value="mixed" disabled hidden>混在</option>'+Object.entries(appearanceActions).map(([type,action])=>'<option value="'+type+'">'+action.label+'</option>').join('')}
+ function appearanceOptionsMarkup(){return '<option value="mixed" disabled hidden>混在</option>'+Object.entries(appearanceActions).filter(([type])=>type!=='grow').map(([type,action])=>'<option value="'+type+'">'+action.label+'</option>').join('')}
  function updateAppearanceOptions(items,multiple=false){for(const option of view.visible.options){const action=appearanceAction(option.value),available=action&&items.every(item=>action.supports(item));setControlFlag(option,'hidden',option.value==='mixed'?!multiple:!available);setControlFlag(option,'disabled',!available)}}
 
  function sequenceStatus(text){window.BolxivSaveStatus.set('sequence',text)}
@@ -376,7 +433,7 @@
  function restoreLayoutObjects(previous,next){
   if(storageClearing||!removedSequenceObjects.size)return;
   const oldPages=new Map((previous.pageSequenceIds||[]).map((id,index)=>[id,previous.pages[index]])),newPages=new Map((next.pageSequenceIds||[]).map((id,index)=>[id,next.pages[index]]));
-  for(const [sequenceId,archive]of removedSequenceObjects){if(!archive.records.size)continue;const page=newPages.get(sequenceId);if(!page)continue;const present=new Set(page.map(item=>item.id)),before=new Set((oldPages.get(sequenceId)||[]).map(item=>item.id)),restored=[...archive.records].filter(([id])=>present.has(id)&&!before.has(id));if(!restored.length)continue;
+  for(const [sequenceId,archive]of removedSequenceObjects){if(!archive.records.size)continue;const page=newPages.get(sequenceId);if(!page)continue;const present=new Set(sequenceObjects(page).map(item=>item.id)),before=new Set(sequenceObjects(oldPages.get(sequenceId)||[]).map(item=>item.id)),restored=[...archive.records].filter(([id])=>present.has(id)&&!before.has(id));if(!restored.length)continue;
    const value=drafts.get(sequenceId);if(!value)continue;const used=new Set(value.starts.map(clip=>clip.id)),epochs=clipEpochs(value),peers=new Map();for(const clip of value.starts)if(clip.clipGroupId&&!peers.has(clip.clipGroupId))peers.set(clip.clipGroupId,clip);let nextClipIndex=1;restored.sort((a,b)=>a[1].orderIndex-b[1].orderIndex);
    for(const [id,record]of restored){if(value.tracks.has(id)||value.starts.some(clip=>clip.objectId===id)){archive.records.delete(id);continue}const copy=JSON.parse(JSON.stringify(record)),remap=new Map(),oldEpochs=new Map(copy.epochs||[]);
     for(const clip of copy.clips){const original=clip.id;if(used.has(original)){while(used.has('start-'+nextClipIndex))nextClipIndex++;clip.id='start-'+nextClipIndex++}used.add(clip.id);remap.set(original,clip.id);epochs.set(clip.id,oldEpochs.get(original)||0);const peer=clip.clipGroupId&&peers.get(clip.clipGroupId);if(peer){if(peer.clipGroupColor)clip.clipGroupColor=peer.clipGroupColor;else delete clip.clipGroupColor}}
@@ -390,7 +447,7 @@
    normalizeClipGroups(value);groupHistories.clear();sequenceHistories.delete(value);queueSequenceWrite(sequenceId,encodeDraft(value));if(!archive.records.size&&!archive.repairs.size)removedSequenceObjects.delete(sequenceId);
   }
  }
- function encodeDraft(value){return JSON.parse(JSON.stringify({schema:2,starts:value.starts,bases:[...value.bases],tracks:[...value.tracks],motions:[...value.motions],order:value.order??null}))}
+ function encodeDraft(value){return JSON.parse(JSON.stringify({schema:3,starts:value.starts,bases:[...value.bases],tracks:[...value.tracks],motions:[...value.motions],order:value.order??null}))}
  function migrateSequence(value){
   const copy=JSON.parse(JSON.stringify(value));if(copy.schema!==1)return copy;
   const old=new Map(copy.starts.map(group=>[group.id,group]));let index=1;
@@ -399,8 +456,8 @@
   copy.schema=2;return copy;
  }
  function decodeDraft(value){
-  if(![1,2].includes(value?.schema)||!Array.isArray(value.starts)||(value.schema===1&&!value.starts.length))throw Error('シーケンス保存データの形式が不正です');
-  const copy=migrateSequence(value),beforeCount=copy.starts.length,usedStarts=new Set((copy.motions||[]).flatMap(([,items])=>items.map(item=>item.startId)));
+  if(![1,2,3].includes(value?.schema)||!Array.isArray(value.starts)||(value.schema===1&&!value.starts.length))throw Error('シーケンス保存データの形式が不正です');
+  const copy=migrateSequence(value);let migratedGrow=false;for(const [,frames]of copy.tracks||[])for(const frame of frames)if(frame.appearance?.type==='grow'){frame.effects=[...(frame.effects||[]).filter(effect=>effect.type!=='scale'),{type:'scale',value:100,from:0,duration:frame.appearance.duration}];delete frame.appearance;frame.visible=true;migratedGrow=true}const beforeCount=copy.starts.length,usedStarts=new Set((copy.motions||[]).flatMap(([,items])=>items.map(item=>item.startId)));
   const casts=copy.starts.filter(clip=>clip.kind==='cast'||clip.objectId===castRowId);
   if(casts.some(clip=>!castClip(clip)||typeof clip.name!=='string'||clip.name.length>80||clip.castPosition!==undefined&&!castPositions.includes(clip.castPosition))||casts.some(clip=>casts.some(other=>other!==clip&&clip.time<other.end&&other.time<clip.end))||(copy.motions||[]).some(([id])=>id===castRowId)||(copy.tracks||[]).some(([id])=>id===castRowId)||(copy.bases||[]).some(([id])=>id===castRowId))throw Error('キャストバーの保存データが不正です');
   copy.starts=copy.starts.filter(group=>!(group.id==='start-0'&&!group.objectId&&!usedStarts.has(group.id)));
@@ -411,25 +468,26 @@
   for(const [id,items]of motions)if(typeof id!=='string'||!Array.isArray(items)||items.some(item=>typeof item.id!=='string'||!groups.has(item.startId)||groups.get(item.startId).objectId!==id)||new Set(items.map(item=>item.id)).size!==items.length)throw Error('動きの保存データが不正です');
   for(const [id,frames]of tracks){if(!Array.isArray(frames)||!motions.has(id)||new Set(frames.map(frame=>frame.time)).size!==frames.length)throw Error('時刻の保存データが不正です');for(const frame of frames){const motion=motions.get(id).find(motion=>motion.id===frame.motionId),group=motion&&groups.get(motion.startId);if(!group||!Number.isFinite(frame.time)||frame.time<group.time||frame.time>group.end||('x'in frame&&(!Number.isFinite(frame.x)||!Number.isFinite(frame.y)))||('visible'in frame&&typeof frame.visible!=='boolean'))throw Error('時刻の保存データが不正です')}frames.sort((a,b)=>a.time-b.time)}
   for(const [id,frames]of tracks)for(const frame of frames)if(frame.appearance){const group=groups.get(motions.get(id).find(motion=>motion.id===frame.motionId).startId);const action=appearanceAction(frame.appearance.type);if(frame.visible!==action?.visible||!validAppearanceDuration(action,frame.appearance.duration,frame.time,group.end))throw Error('表示エフェクトの保存データが不正です')}
+  for(const [id,frames]of tracks)for(const frame of frames){const group=groups.get(motions.get(id).find(motion=>motion.id===frame.motionId).startId);validateTransformEffects(frame,group.end)}
   let releasedBase=false;for(const id of [...bases.keys()])if(releaseUnusedBase({bases,tracks},id))releasedBase=true;
-  return {time:0,starts:copy.starts,bases,tracks,motions,activeMotions:new Map(),order:copy.order??null,migrated:releasedBase||value.schema===1||copy.starts.length!==beforeCount};
+  return {time:0,starts:copy.starts,bases,tracks,motions,activeMotions:new Map(),order:copy.order??null,migrated:releasedBase||value.schema!==3||migratedGrow||copy.starts.length!==beforeCount};
  }
  // JSON is a content snapshot; local records and Drive remain independent.
  let sequenceReady;
  function assertSequenceReady(){if(!storageReady||storageFailure||storageClearing)throw Error('シーケンスの保存データを読み込めません。再読み込みしてからJSON操作をやり直してください。')}
  function jsonSequenceRecord(record,items){
   for(const field of ['bases','tracks','motions']){const entries=record?.[field];if(!Array.isArray(entries)||entries.some(pair=>!Array.isArray(pair)||pair.length!==2||typeof pair[0]!=='string')||new Set(entries.map(pair=>pair[0])).size!==entries.length)throw Error('シーケンスの'+field+'の識別情報が不正です')}
-  const ids=new Set(items.map(item=>item.id));if(ids.size!==items.length||items.some(item=>typeof item.id!=='string'))throw Error('オブジェクトの識別情報が重複または不正です');
+  validateSequenceGroups(items);items=sequenceObjects(items);const ids=new Set(items.map(item=>item.id));if(ids.size!==items.length||items.some(item=>typeof item.id!=='string'))throw Error('オブジェクトの識別情報が重複または不正です');
   const value=decodeDraft(record),valid=id=>ids.has(id);
   if(value.starts.some(clip=>!castClip(clip)&&(!valid(clip.objectId)||typeof clip.name!=='string'))||[...value.bases.keys(),...value.tracks.keys(),...value.motions.keys(),...(value.order||[])].some(id=>!valid(id)))throw Error('シーケンスが参照するオブジェクトがありません');
   for(const [id,base]of value.bases)if(!base||!Number.isFinite(base.x)||!Number.isFinite(base.y))throw Error('シーケンスの基準位置が不正です');
   const ends=new Map();for(const clip of value.starts.slice().sort((a,b)=>a.time-b.time)){if((ends.get(clip.objectId)??-1)>clip.time)throw Error('同じオブジェクトのクリップが重複しています');ends.set(clip.objectId,clip.end)}
-  for(const [id,frames]of value.tracks)for(const frame of frames){if(('y'in frame)&&!('x'in frame))throw Error('シーケンスの座標が不正です');if(frame.appearance&&!appearanceAction(frame.appearance.type)?.supports(items.find(item=>item.id===id)))throw Error('このオブジェクトでは使えない表示エフェクトがあります')}
+  for(const [id,frames]of value.tracks)for(const frame of frames){if(frame.effects?.length&&!transformSupported(items.find(item=>item.id===id)))throw Error('接続中の線には拡縮・回転を設定できません');if(('y'in frame)&&!('x'in frame))throw Error('シーケンスの座標が不正です');if(frame.appearance&&!appearanceAction(frame.appearance.type)?.supports(items.find(item=>item.id===id)))throw Error('このオブジェクトでは使えない表示エフェクトがあります')}
   return encodeDraft(value);
  }
  function jsonGroupRecord(record,board,phaseMap=null){
   if(record?.schema!=='group1'||!Array.isArray(record.links)||!Array.isArray(record.order))throw Error('グループタイムラインの保存形式が不正です');
-  const available=new Map(board.pageSequenceIds.map((id,i)=>[id,new Set(board.pages[i].map(item=>item.id))]));
+  const available=new Map(board.pageSequenceIds.map((id,i)=>[id,new Set(sequenceObjects(board.pages[i]).map(item=>item.id))]));
   const remap=key=>{let pair;try{pair=JSON.parse(key)}catch{throw Error('グループ行の参照が不正です')}if(!Array.isArray(pair)||pair.length!==2||!available.get(pair[0])?.has(pair[1]))throw Error('グループ行が参照するフェーズまたはオブジェクトがありません');return memberKey(phaseMap?.get(pair[0])||pair[0],pair[1])};
   const list=value=>{if(!Array.isArray(value)||value.some(key=>typeof key!=='string')||new Set(value).size!==value.length)throw Error('グループ行の一覧が不正です');return value.map(remap)};
   const result={schema:'group1',links:record.links.map(list),order:list(record.order)};
@@ -440,17 +498,31 @@
   for(const field of ['typePlacement','rowPlacement'])if(record[field]!==undefined){if(!record[field]||typeof record[field]!=='object'||Array.isArray(record[field])||Object.values(record[field]).some(value=>!['upper','lower'].includes(value)))throw Error('行の配置設定が不正です');result[field]=Object.fromEntries(Object.entries(record[field]).map(([key,value])=>[field==='rowPlacement'?remap(key):key,value]))}
   return result;
  }
+ function phaseSequenceRecord(board,index){
+  const id=board.pageSequenceIds?.[index],value=drafts.has(id)?encodeDraft(drafts.get(id)):pendingSequences.get(id)||storedSequences.get(id);if(!value)return null;
+  const copy=structuredClone(value),ids=new Set(sequenceObjects(board.pages[index]).map(item=>item.id));copy.starts=copy.starts.filter(clip=>castClip(clip)||ids.has(clip.objectId));for(const key of ['bases','tracks','motions'])copy[key]=(copy[key]||[]).filter(([id])=>ids.has(id));if(copy.order)copy.order=copy.order.filter(id=>ids.has(id));
+  return jsonSequenceRecord(copy,board.pages[index]);
+ }
+ // Prepare all records before touching layout data; apply only after destination IDs exist.
+ function preparePhaseCopy(source,entries,sourceGroup=null,targetGroup=null){
+  if(!storageReady||storageFailure||storageClearing)throw Error('シーケンスの保存データを読み込めません。再読み込みしてからフェーズをコピーしてください。');
+  const records=[],members=new Map();
+  for(const entry of entries){const originals=source.pages[entry.index],ids=new Map(originals.map((item,i)=>[item.id,entry.items[i].id]));for(let i=0;i<originals.length;i++)if(originals[i].sequenceGroupId)ids.set(originals[i].sequenceGroupId,entry.items[i].sequenceGroupId);for(const [id,next]of ids)members.set(memberKey(source.pageSequenceIds[entry.index],id),memberKey(entry.id,next));
+   const record=phaseSequenceRecord(source,entry.index);if(!record)continue;
+   for(const clip of record.starts)if(!castClip(clip))clip.objectId=ids.get(clip.objectId);
+   for(const key of ['bases','tracks','motions'])record[key]=record[key].map(([id,value])=>[ids.get(id),value]);if(record.order)record.order=record.order.map(id=>ids.get(id));
+   records.push([entry.id,jsonSequenceRecord(record,entry.items)]);
+  }
+  let group=null;
+  if(sourceGroup&&targetGroup){const key=groupRecordKey(sourceGroup),value=groupRecords.get(key)||pendingSequences.get(key)||storedSequences.get(key);if(value){group=structuredClone(value);const remap=list=>(list||[]).map(key=>members.get(key)).filter(Boolean);for(const key of ['links','manualLinks'])if(group[key])group[key]=group[key].map(remap).filter(list=>list.length>1);for(const key of ['order','lowerRows'])if(group[key])group[key]=remap(group[key]);if(group.rowPlacement)group.rowPlacement=Object.fromEntries(Object.entries(group.rowPlacement).filter(([key])=>members.has(key)).map(([key,value])=>[members.get(key),value]));}}
+  return ()=>{for(const [id,record]of records){drafts.set(id,decodeDraft(record));queueSequenceWrite(id,record)}if(group){const key=groupRecordKey(targetGroup);groupRecords.set(key,group);queueSequenceWrite(key,group)}};
+ }
  function exportJsonContent(board){
   assertSequenceReady();if(!Array.isArray(board.pageSequenceIds)||board.pageSequenceIds.length!==board.pages.length){const {pageSequenceIds,sequencePlaylist,...layout}=board;return layout}const phases=[],groups=[];
-  for(const [i,id]of (board.pageSequenceIds||[]).entries()){
-   const value=drafts.has(id)?encodeDraft(drafts.get(id)):pendingSequences.get(id)||storedSequences.get(id);if(!value)continue;
-   // Deleted layout objects may leave inactive records until their phase is opened.
-   const copy=structuredClone(value),ids=new Set(board.pages[i].map(item=>item.id));copy.starts=copy.starts.filter(clip=>castClip(clip)||ids.has(clip.objectId));for(const key of ['bases','tracks','motions'])copy[key]=(copy[key]||[]).filter(([id])=>ids.has(id));if(copy.order)copy.order=copy.order.filter(id=>ids.has(id));
-   phases.push([id,jsonSequenceRecord(copy,board.pages[i])]);
-  }
+  for(const [i,id]of board.pageSequenceIds.entries()){const record=phaseSequenceRecord(board,i);if(record)phases.push([id,record])}
   const groupIds=new Set((board.phaseGroups||[]).map(group=>group.id));
   for(const id of groupIds){const key=groupRecordKey(id),value=groupRecords.get(key)||pendingSequences.get(key)||storedSequences.get(key);if(!value)continue;
-   const copy=structuredClone(value),allowed=new Set((board.pageSequenceIds||[]).flatMap((phase,i)=>board.pageGroupIds?.[i]===id?board.pages[i].map(item=>memberKey(phase,item.id)):[])),filter=list=>(list||[]).filter(key=>allowed.has(key));copy.links=(copy.links||[]).map(filter).filter(list=>list.length>1);copy.order=filter(copy.order);if(copy.manualLinks)copy.manualLinks=copy.manualLinks.map(filter).filter(list=>list.length>1);if(copy.lowerRows)copy.lowerRows=filter(copy.lowerRows);if(copy.rowPlacement)copy.rowPlacement=Object.fromEntries(Object.entries(copy.rowPlacement).filter(([key])=>allowed.has(key)));
+   const copy=structuredClone(value),allowed=new Set((board.pageSequenceIds||[]).flatMap((phase,i)=>board.pageGroupIds?.[i]===id?sequenceObjects(board.pages[i]).map(item=>memberKey(phase,item.id)):[])),filter=list=>(list||[]).filter(key=>allowed.has(key));copy.links=(copy.links||[]).map(filter).filter(list=>list.length>1);copy.order=filter(copy.order);if(copy.manualLinks)copy.manualLinks=copy.manualLinks.map(filter).filter(list=>list.length>1);if(copy.lowerRows)copy.lowerRows=filter(copy.lowerRows);if(copy.rowPlacement)copy.rowPlacement=Object.fromEntries(Object.entries(copy.rowPlacement).filter(([key])=>allowed.has(key)));
    groups.push([id,jsonGroupRecord(copy,board)]);
   }
   return {...board,sequenceData:{schema:1,phases,groups}};
@@ -458,7 +530,7 @@
  function prepareJsonImport(boards,sources){
   const records=[];
   boards.forEach((board,index)=>{
-   const source=sources[index],bundle=source.sequenceData,phaseMap=new Map(),groupMap=new Map();
+   const source=sources[index],bundle=source.sequenceData,phaseMap=new Map(),groupMap=new Map();for(const items of board.pages)validateSequenceGroups(items);
    if(bundle!==undefined&&(bundle?.schema!==1||!Array.isArray(bundle.phases)||!Array.isArray(bundle.groups)))throw Error('このシーケンスJSONの保存形式には対応していません');
    if(bundle&&(!Array.isArray(source.pageSequenceIds)||source.pageSequenceIds.length!==board.pages.length||source.pageSequenceIds.some(id=>typeof id!=='string'||!id.startsWith('seq-'))||new Set(source.pageSequenceIds).size!==source.pageSequenceIds.length))throw Error('シーケンスのフェーズ識別情報が不正です');
    board.pageSequenceIds=board.pages.map((_,i)=>{const id='seq-'+createObjectId();if(bundle)phaseMap.set(source.pageSequenceIds[i],id);return id});
@@ -482,7 +554,7 @@
   storageWorker=(async()=>{while(pendingSequences.size&&!storageClearing){const [id,value]=pendingSequences.entries().next().value;try{
    if(!window.BolxivSession.owned)throw Error('保存先を使用する権限がありません');
    if(!identitySaved.has(id)){if(!persistBoardSafely(JSON.stringify(boardSaveState()),true))throw Error('フェーズの識別情報を保存できません');await window.boardStorage.flush();identitySaved.add(id)}
-   sequenceStatus('保存中…');const original=storedSequences.get(id);await sequenceTransaction('readwrite',store=>{if(original?.schema===1){const key='bolxiv-sequence-v1-backup:'+id,request=store.getKey(key);request.onsuccess=()=>{if(request.result===undefined)store.put(original,key)}}store.put(value,sequencePrefix+id)});storedSequences.set(id,value);if(pendingSequences.get(id)===value)pendingSequences.delete(id);
+   sequenceStatus('保存中…');const original=storedSequences.get(id);await sequenceTransaction('readwrite',store=>{if([1,2].includes(original?.schema)){const key='bolxiv-sequence-v'+original.schema+'-backup:'+id,request=store.getKey(key);request.onsuccess=()=>{if(request.result===undefined)store.put(original,key)}}store.put(value,sequencePrefix+id)});storedSequences.set(id,value);if(pendingSequences.get(id)===value)pendingSequences.delete(id);
   }catch(error){reportStorageFailure(error);break}}
   if(!pendingSequences.size&&!storageClearing){storageWarned=false;sequenceStatus('保存済み')}
   })().finally(()=>{storageWorker=null});return storageWorker;
@@ -508,7 +580,7 @@
  function showReorderTarget(button,after){if(reorderTarget!==button){clearReorderTarget();reorderTarget=button}setListDropState(button,{over:true,before:!after,after})}
  function endRowReorder(){if(pointerDrag?.fromList){finishMove(null,true);markActiveKey()}view?.preview.classList.remove('motion-list-drop-target');clearReorderTarget();reorderSource=null;rowDragOwner=null;reorderSources=null;reorderGroupScope=null;if(active)updateHistoryButtons()}
  const canReorderRows=()=>active&&!unsupported&&!playback&&!pointerDrag&&!timeDrag&&!timelineResize;
- function layoutRowOrder(){return objectLayerBlocks(current().slice().reverse()).flat().map(item=>item.id)}
+ function layoutRowOrder(){return objectLayerBlocks(sequenceObjects(current()).slice().reverse()).flat().map(item=>item.id)}
  function reorderRows(from,to,after){
   const order=draft.order?.slice()||layoutRowOrder(),previous=order.slice(),moving=order.filter(id=>(reorderSources||[from]).includes(id));if(!moving.length||moving.includes(to))return;
   for(const id of moving)order.splice(order.indexOf(id),1);const target=order.indexOf(to);if(target<0)return;order.splice(target+(after?1:0),0,...moving);
@@ -575,7 +647,19 @@
   else{if(clips.length<2||clips[0].clipGroupId&&clips.every(group=>group.clipGroupId===clips[0].clipGroupId))return;const id=createObjectId();for(const group of clips){group.clipGroupId=id;delete group.clipGroupColor}}
   markClipMembershipChanges(draft,membershipBefore);renderStarts();updateClipSelection();updateBandProperties(true);persistDraft();notify(ungroup?'クリップのグループを解除しました':'クリップをグループ化しました');
  }
- function renameClip(){const group=draft?.starts.find(group=>group.id===selectedBand);if(selectedClipRecords().length!==1||!group||playback||pointerDrag||timeDrag)return;closeSequenceMenu();view.bandName.focus({preventScroll:true});view.bandName.select()}
+ function renameClip(){
+  const group=draft?.starts.find(group=>group.id===selectedBand);if(selectedClipRecords().length!==1||!group||playback||pointerDrag||timeDrag)return;closeSequenceMenu();
+  if(!castClip(group)){view.bandName.focus({preventScroll:true});view.bandName.select();return}
+  clipNameEdit?.finish(false);const button=view.startButtons.get(group.id);if(!button)return;
+  const context=draft,board=data,list=button.closest('.motion-track-viewport'),bounds=button.getBoundingClientRect(),viewport=list.getBoundingClientRect(),width=Math.min(240,viewport.width-8);
+  button.classList.add('motion-clip-renaming');
+  const edit=beginListNameEdit({row:button,list,value:group.name,label:'技名',inputClass:'motion-clip-name-input',onFinish(commit,name){
+   clipNameEdit=null;button.classList.remove('renaming','motion-clip-renaming');
+   if(commit&&active&&board===data&&context===draft&&draft.starts.includes(group)&&name&&name!==group.name){group.name=name;updateStartViews(true);updateBandProperties(true)}
+   if(button.isConnected)button.focus({preventScroll:true});
+  }});
+  edit.input.maxLength=80;edit.input.style.width=width+'px';edit.input.style.left=Math.min(0,viewport.right-bounds.left-width-4)+'px';clipNameEdit=edit;
+ }
  function selectRecordingBand(group,{inspect=false,additive=false,preserveSelection=false}={}){
   if(!group)return;recordingBand=group.id;view.root.style.setProperty('--motion-cursor-color',bandColor(group));
   if(inspect){selectObject(null,{preserveClips:true});if(!additive&&!preserveSelection)selectedClips.clear();const unit=clipUnit(group),remove=additive&&unit.every(item=>selectedClips.has(item.id));for(const item of unit)if(remove)selectedClips.delete(item.id);else selectedClips.add(item.id);selectedBand=selectedClips.has(group.id)?group.id:[...selectedClips].at(-1)||null;view.empty.hidden=!!selectedBand;updateBandProperties()}
@@ -619,7 +703,7 @@
   rebuildRegions();updateBandProperties(true);persistDraft();
  }
  function paintClipGroupColor(button,group){
-  const value=group.clipGroupId&&validGroupColor(group.clipGroupColor)?group.clipGroupColor:null;
+  const value=group.clipGroupId&&validGroupColor(group.clipGroupColor)?group.clipGroupColor:castClip(group)?'var(--motion-cast-edge)':null;
   if(value)button.style.setProperty('--motion-clip-tint',value);else button.style.removeProperty('--motion-clip-tint');
   button.classList.toggle('motion-clip-tinted',!!value);
  }
@@ -631,11 +715,11 @@
  function updateBandProperties(force=false){
   const selection=clipPropertySelection();setControlFlag(view.bandFields,'hidden',!selection);
   setControlFlag(view.castPositionRow,'hidden',!selection||!selection.clips.every(castClip));
-  const title=!selection?(selectedKeys.size>1?'キーフレームプロパティ（'+selectedKeys.size+'個）':selectedObjects.size>1?'オブジェクトプロパティ（'+selectedObjects.size+'個）':'キーフレームプロパティ'):selection.sameGroup?'グループプロパティ（'+selection.clips.length+'個）':selection.mixed?'選択プロパティ（'+selection.clips.length+'個）':selection.multiple?'クリッププロパティ（'+selection.clips.length+'個）':'クリッププロパティ';if(view.propertiesTitle.textContent!==title)view.propertiesTitle.textContent=title;
+  const title=!selection?(selectedKeys.size>1?'キーフレームプロパティ（'+selectedKeys.size+'個）':selectedObjects.size>1?'オブジェクトプロパティ（'+selectedObjects.size+'個）':'キーフレームプロパティ'):selection.multiple?'クリッププロパティ（'+selection.clips.length+'個）':'クリッププロパティ';if(view.propertiesTitle.textContent!==title)view.propertiesTitle.textContent=title;
   if(!selection)return;
   const {primary:group,multiple,sameGroup,start,end,clips}=selection,mixedEnd=multiple&&clips.some(clip=>clip.end!==end),blocked=!!playback||!!pointerDrag||!!timeDrag;
   if(!view.castPositionRow.hidden){const position=group.castPosition||'top',mixed=clips.some(clip=>(clip.castPosition||'top')!==position),value=mixed?'mixed':position;if(view.castPosition.value!==value)view.castPosition.value=value;view.castPosition.querySelector('[value="mixed"]').hidden=!mixed;view.castPosition.disabled=blocked}
-  view.bandName.parentElement.firstChild.nodeValue=!multiple&&castClip(group)?'技名':'名前';
+  view.bandName.parentElement.firstChild.nodeValue=!multiple&&castClip(group)?'技名':'クリップ名';
   for(const [input,value]of [[view.bandName,multiple?'複数のクリップ':group.name],[view.bandStart,seconds(start)],[view.bandEnd,mixedEnd?'':seconds(end)]]){if((force||document.activeElement!==input||input===view.bandName&&multiple)&&input.value!==value)input.value=value;const disabled=blocked||input===view.bandName&&multiple;if(input.disabled!==disabled)input.disabled=disabled}
   view.bandEnd.placeholder=mixedEnd?'混在':'';if(view.bandStart.readOnly)view.bandStart.readOnly=false;if(view.bandEnd.readOnly)view.bandEnd.readOnly=false;
   for(const [input,label]of [[view.bandStart,multiple?'開始（全体・秒）':'開始（秒）'],[view.bandEnd,multiple?'終了（共通・秒）':'終了（秒）']])if(input.parentElement.firstChild.nodeValue!==label)input.parentElement.firstChild.nodeValue=label;
@@ -663,7 +747,7 @@
  function clearTimeline(context){
   if(!active||context.board!==data||context.page!==current()||context.draft!==draft||pointerDrag||timeDrag)return;
   pausePlayback();cancelCoordinatePreview();closeSequenceMenu();sequenceHistory();
-  discardClipRepairs(new Set(draft.starts.map(clip=>clip.id)));draft.starts=[];draft.bases.clear();draft.tracks.clear();draft.activeMotions.clear();draft.motions=new Map(current().map(item=>[item.id,[]]));draft.order=null;draft.time=0;timelineDurationMs=10000;
+  discardClipRepairs(new Set(draft.starts.map(clip=>clip.id)));draft.starts=[];draft.bases.clear();draft.tracks.clear();draft.activeMotions.clear();draft.motions=new Map(sequenceObjects(current()).map(item=>[item.id,[]]));draft.order=null;draft.time=0;timelineDurationMs=10000;
   owner=page=null;refresh();syncTimelineScroll(0);persistDraft();notify('表示中フェーズのタイムラインを削除しました');
  }
  function requestClearTimeline(){
@@ -711,22 +795,30 @@
  function moveStart(group,time,end=group.end,{restore=false}={}){if(!restore&&groupContext&&time+end-group.end>(groupContext.spans.find(span=>span.index===data.page)?.length??durationMs))return false;if(!restore&&!clipRangesValid([{...group,time,end}])){reportClipOverlap();return false}if(time<0||end>durationMs||end-time<stepMs||lastBandKey(group)+time-group.time>end)return false;if(!shiftRecords((id,frame)=>groupFor(frameMotion(id,frame))===group,time-group.time))return false;group.time=time;group.end=end;return true}
  function chooseFrameMotion(id,time){const frame=draft.tracks.get(id)?.find(frame=>frame.time===time);if(frame){draft.activeMotions.set(id,frame.motionId);selectRecordingBand(groupFor(frameMotion(id,frame)))}}
  function inBand(group,time){return time>=group.time&&time<=group.end}
- function reportOutsideBand(){const message='区間の範囲外には設定できません。区間の範囲内の時刻を選んでください。';reportStartError(message);notify(message)}
  function recordingClipAt(id,time){
   const preferred=draft.starts.find(group=>group.id===recordingBand&&group.objectId===id);
-  return preferred&&inBand(preferred,time)?preferred:draft.starts.find(group=>group.objectId===id&&inBand(group,time))||preferred||null;
+  return preferred&&inBand(preferred,time)?preferred:draft.starts.find(group=>group.objectId===id&&inBand(group,time))||null;
+ }
+ // Pure preflight, shared by individual edits and atomic multi-object edits.
+ function recordingPlan(id,time,requiredDuration=0){
+  const existing=draft.tracks.get(id)?.find(frame=>frame.time===time),target=existing?groupFor(frameMotion(id,existing)):recordingClipAt(id,time),clip=target||{objectId:id,time,end:time+1000},needed=Math.max(requiredDuration||0,existing?effectDuration(existing):0);
+  let error=null;
+  if(time<0||clip.end>durationMs)error='クリップを作成できません。1秒のクリップが0～300秒の範囲に収まる時刻を選んでください。';
+  else if(!target&&draft.starts.some(other=>other.objectId===id&&clip.time<other.end&&other.time<clip.end))error='1秒のクリップが既存のクリップと重なるため、変更できません。時刻を変えるか、既存のクリップを調整してください。';
+  else if(!inBand(clip,time)||time+needed>clip.end)error='エフェクトの所要時間がクリップに収まりません。先にクリップを追加・延長するか、所要時間を短くしてください。';
+  return {target,clip,error};
  }
  function recordAt(id,time,requiredDuration=null,renderNewClip=true){
-  let target=recordingClipAt(id,time);const existing=draft.tracks.get(id)?.find(frame=>frame.time===time);if(existing)target=groupFor(frameMotion(id,existing));
-  if(!target)target=draft.starts.find(group=>group.objectId===id&&inBand(group,time))||null;
-  if(!target){target=createObjectClip(id,Math.min(time,durationMs-stepMs),Math.min(durationMs,Math.max(time+1000,time+(requiredDuration||0))));if(!target)return null;if(renderNewClip)renderStarts()}
-  if(!inBand(target,time)||!inBand(target,time+(requiredDuration??(existing?effectDuration(existing):0)))){reportOutsideBand();return null}
+  const plan=recordingPlan(id,time,requiredDuration);if(plan.error){reportStartError(plan.error);notify(plan.error);return null}
+  let target=plan.target;if(!target){target=createObjectClip(id,time,time+1000);if(!target)return null;if(renderNewClip)renderStarts()}
   let frames=draft.tracks.get(id);if(!frames){frames=[];draft.tracks.set(id,frames)}let frame=frames.find(frame=>frame.time===time);const motion=ensureMotion(id,target);draft.activeMotions.set(id,motion.id);recordingBand=target.id;
   if(!frame){frame={time,motionId:motion.id};frames.push(frame);frames.sort((a,b)=>a.time-b.time)}reportStartError();return frame;
  }
  function renderStarts(){
+  clipNameEdit?.finish(false);
   view.playbackEndDirty=true;
   view.castClips=draft.starts.filter(castClip);
+  if(!desktop.matches)return;
   view.timelineHint.hidden=!unsupported&&!!rows.size&&!!draft.starts.length;view.timelineHint.textContent=unsupported?(!playlistSelected()?'プレイリストにフェーズ・グループを追加・選択してください。':'この対象はシーケンス編集に対応していません。'):rows.size?'行を選択し、プレイヘッド右の＋でクリップを追加してください。':'このフェーズには編集できるオブジェクトがありません。';
   growTimelineToClips();
   for(const node of view.startButtons?.values()||[])node.remove();view.startControls=[];view.startButtons=new Map();
@@ -748,14 +840,20 @@
   for(const frame of value?.tracks.get(item.id)||[]){if(!Number.isFinite(frame.x)||!Number.isFinite(frame.y))continue;if(frame.time<=time)before=frame;else{after=frame;break}}
   if(!after)return {x:before.x,y:before.y};
   const motion=value.motions.get(item.id)?.find(motion=>motion.id===after.motionId),clip=value.starts.find(clip=>clip.id===motion?.startId),begin=Math.max(before.time,clip?.time??0);if(time<begin)return {x:before.x,y:before.y};
-  const fraction=(time-begin)/(after.time-begin);
+  let fraction=(time-begin)/(after.time-begin);
+  if(!before.motionId||before.motionId===after.motionId){if(after.moveMethod==='in')fraction*=fraction;else if(after.moveMethod==='out')fraction=1-(1-fraction)*(1-fraction);else if(after.moveMethod==='in-out')fraction=fraction<.5?2*fraction*fraction:1-Math.pow(-2*fraction+2,2)/2}
   return {x:rounded(before.x+(after.x-before.x)*fraction),y:rounded(before.y+(after.y-before.y)*fraction)};
  }
- function positionAt(item,time=draft?.time||0){if(!supportsCenterFollow(item)||!item.followTargetId)return rawPositionAt(item,time);if(view.connectionLookup?.get(item.id)!==item)view.connectionLookup=new Map(current().map(item=>[item.id,item]));return followObjectPosition(item,view.connectionLookup,target=>rawPositionAt(target,time))}
+ function positionAt(item,time=draft?.time||0){if(!supportsCenterFollow(item)||!item.followTargetId)return rawPositionAt(item,time);if(view.connectionLookup?.get(item.id)!==item)view.connectionLookup=new Map(sequenceObjects(current()).map(item=>[item.id,item]));return followObjectPosition(item,view.connectionLookup,target=>rawPositionAt(target,time))}
  function paintPosition(id,position){
   const node=objects.get(id);if(!node)return;
-  const left=position.x+'%',top=position.y+'%';
-  if(node.style.left!==left)node.style.left=left;if(node.style.top!==top)node.style.top=top;
+  if(desktop.matches){const left=position.x+'%',top=position.y+'%';if(node.style.left!==left)node.style.left=left;if(node.style.top!==top)node.style.top=top;return}
+  // Cache the logical content size once when mounting the preview. Independent
+  // translate preserves the object's existing centering/rotation/scale transform.
+  const width=Number(preview.dataset.motionPositionWidth),height=Number(preview.dataset.motionPositionHeight);
+  const translation=position.x*width/100+'px '+position.y*height/100+'px';
+  if(node.style.left!=='0px')node.style.left='0px';if(node.style.top!=='0px')node.style.top='0px';
+  if(node.style.translate!==translation)node.style.translate=translation;
  }
  function paintConnections(moving=null){
   const resolve=target=>followObjectPosition(target,view.connectionLookup,item=>moving?.id===item.id?moving.position:rawPositionAt(item));
@@ -771,53 +869,98 @@
   if(item.locked||item.sequenceExcluded===true)return {visible:item.sequenceExcluded!==true&&item.visible!==false,scale:1,opacity:1};
   let frame=null;for(const key of value?.tracks.get(item.id)||[]){if(key.time>time)break;if(typeof key.visible==='boolean')frame=key}
   if(!frame)return {visible:item.visible!==false,scale:1,opacity:1};
-  const effect=frame.appearance,type=effect?.type,duration=effectDuration(frame),progress=duration?Math.max(0,Math.min(1,(time-frame.time)/duration)):1;
+  const effect=frame.appearance,type=effect?.type,duration=appearanceEffectDuration(frame),progress=duration?Math.max(0,Math.min(1,(time-frame.time)/duration)):1;
   const action=appearanceAction(type);return action?.sample&&action.supports(item)?action.sample(progress,frame):{visible:frame.visible,scale:1,opacity:1};
  }
  function visibleAt(item,time=draft?.time||0){return appearanceAt(item,time).visible}
  function selectedKeyRecords(){return [...selectedKeys.values()].filter(item=>draft.tracks.get(item.id)?.includes(item.frame))}
  function keyAppearance(frame){return frame.appearance?.type||(typeof frame.visible==='boolean'?(frame.visible?'show':'hide'):'mixed')}
+ function setObjectPropertyName(item){
+  setSequenceText(view.name,item.label||objectTitle(item));const track=rows.get(item.id)?.track;
+  if(view.nameItem!==item||view.nameTrack!==track){view.nameItem=item;view.nameTrack=track;view.nameSource=layerObjectIcon(item);if(view.nameSource&&view.nameIcon.getAttribute('src')!==view.nameSource)view.nameIcon.setAttribute('src',view.nameSource)}
+  setControlFlag(view.nameIcon,'hidden',!view.nameSource);
+ }
  function updateSelectedKeyControls(keys,force,objectSelection=false){
-  setSequenceText(view.name,keys.length+(objectSelection?'個のオブジェクト':'個のキーフレーム'));setControlFlag(view.root.querySelector('.motion-position-fields'),'hidden',true);
-  const items=new Map(current().map(item=>[item.id,item])),types=keys.map(key=>keyAppearance(key.frame)),type=types.every(value=>value===types[0])?types[0]:'mixed';
+  setControlFlag(view.nameIcon,'hidden',true);setSequenceText(view.name,keys.length+(objectSelection?'個のオブジェクト':'個のキーフレーム'));setControlFlag(view.root.querySelector('.motion-position-fields'),'hidden',true);
+  const items=new Map(sequenceObjects(current()).map(item=>[item.id,item])),types=keys.map(key=>keyAppearance(key.frame)),type=types.every(value=>value===types[0])?types[0]:'mixed';
   updateAppearanceOptions(keys.map(key=>items.get(key.id)),true);setControlFlag(view.visible,'value',type);
-  const effects=keys.filter(key=>effectDuration(key.frame)>0),allTimed=effects.length===keys.length;
-  setControlFlag(view.appearanceFields,'hidden',!effects.length);setControlFlag(view.appearanceDurationRow,'hidden',!effects.length);setControlFlag(view.appearanceDuration,'disabled',!allTimed||!!playback||!!pointerDrag||!!timeDrag);
+  const effects=keys.filter(key=>appearanceEffectDuration(key.frame)>0),allTimed=effects.length===keys.length;
+  setControlFlag(view.appearanceFields,'hidden',false);setControlFlag(view.appearanceDurationRow,'hidden',false);setControlFlag(view.appearanceDuration,'disabled',!allTimed||!!playback||!!pointerDrag||!!timeDrag);
   const durations=effects.map(key=>key.frame.appearance.duration),same=allTimed&&durations.every(value=>value===durations[0]),context=(objectSelection?'objects:':'keys:')+keys.map(key=>key.id+':'+key.frame.time).join('|');
-  setControlFlag(view.appearanceDuration,'placeholder',same?'':'混在');
+  setControlFlag(view.appearanceDuration,'placeholder',!effects.length?'—':same?'':'混在');
   if(force||view.appearanceContext!==context||document.activeElement!==view.appearanceDuration)setControlFlag(view.appearanceDuration,'value',same?String(durations[0]/1000):'');
   view.appearanceContext=context;
  }
  function updateAppearanceControls(force=false){
+  setSequenceText(view.timeLabel,groupContext?'時刻（フェーズ内・秒）':'時刻（秒）');
   const keys=selectedKeyRecords();if(keys.length>1){setControlFlag(view.timeInput.parentElement,'hidden',false);updateSelectedKeyControls(keys,force);return}
   const multiple=selectedObjects.size>1;
   setControlFlag(view.timeInput.parentElement,'hidden',multiple);setControlFlag(view.root.querySelector('.motion-position-fields'),'hidden',multiple);
   if(multiple){updateSelectedKeyControls(objectAppearanceRecords(),force,true);return}
-  setControlFlag(view.appearanceDuration,'placeholder','');updateAppearanceOptions(pickedItem?[pickedItem]:[]);
-  if(pickedItem)setSequenceText(view.name,objectTitle(pickedItem));
+  updateAppearanceOptions(pickedItem?[pickedItem]:[]);
+  if(pickedItem)setObjectPropertyName(pickedItem);
   if(!pickedItem){setControlFlag(view.appearanceFields,'hidden',true);view.appearanceContext=null;return}
   let frame=null,latest=null;for(const key of draft.tracks.get(picked)||[]){if(key.time>draft.time)break;if(key.time===draft.time)frame=key;if(typeof key.visible==='boolean')latest=key}
-  const running=latest?.appearance&&draft.time<latest.time+effectDuration(latest)?latest:null,type=frame?.appearance?.type||running?.appearance?.type;
+  const running=latest?.appearance&&draft.time<latest.time+appearanceEffectDuration(latest)?latest:null,type=frame?.appearance?.type||running?.appearance?.type;
   setControlFlag(view.visible,'value',type||((typeof frame?.visible==='boolean'?frame.visible:visibleAt(pickedItem))?'show':'hide'));
-  const timed=!!appearanceAction(type)?.duration;setControlFlag(view.appearanceFields,'hidden',!timed);setControlFlag(view.appearanceDurationRow,'hidden',!timed);setControlFlag(view.appearanceDuration,'disabled',!frame?.appearance||!!playback||!!pointerDrag||!!timeDrag);
+  const timed=!!appearanceAction(type)?.duration;setControlFlag(view.appearanceFields,'hidden',false);setControlFlag(view.appearanceDurationRow,'hidden',false);setControlFlag(view.appearanceDuration,'placeholder',timed?'':'—');setControlFlag(view.appearanceDuration,'disabled',!timed||!frame?.appearance||!!playback||!!pointerDrag||!!timeDrag);
   view.appearanceDefault=!frame?.appearance&&!running?.appearance;
   const group=frame?groupFor(frameMotion(picked,frame)):draft.starts.find(group=>group.id===recordingBand),initial=Math.max(appearanceDurationParameter.min,Math.min(appearanceDurationParameter.defaultValue,(group?.end||durationMs)-draft.time));
   const context=picked+':'+draft.time;
-  if(force||view.appearanceContext!==context||document.activeElement!==view.appearanceDuration)setControlFlag(view.appearanceDuration,'value',String((frame?.appearance?.duration||running?.appearance?.duration||initial)/1000));
+  if(force||view.appearanceContext!==context||document.activeElement!==view.appearanceDuration)setControlFlag(view.appearanceDuration,'value',timed?String((frame?.appearance?.duration||running?.appearance?.duration||initial)/1000):'');
   view.appearanceContext=context;
+ }
+ function installSequenceNumber(parent,key,label,unit,min,max,step,onCommit){
+  const control=createPropertyNumberField({label,unit,rangeId:'motion'+key+'Range',numberId:'motion'+key+'Spin',valueId:'motion'+key+'Value',value:min,min,max,step,className:'field motion-sequence-number',linkLabel:true});parent.append(control.field);control.unitNode=control.label.lastChild;
+  const mirror=input=>{if(input.disabled)return;if(input===control.range)setControlFlag(control.number,'value',input.value);else if(input.value!=='')setControlFlag(control.range,'value',input.value);setSequenceText(control.value,input.value||'—')};
+  control.range.addEventListener('input',()=>mirror(control.range));control.number.addEventListener('input',()=>mirror(control.number));
+  bindPropertyEditSession([control.range],{onInput:()=>{},onFinish:()=>{if(!control.range.disabled)onCommit()},onCancel:()=>markActiveKey(),keyboard:true});
+  bindPropertyTextCommit(control.number,{onCommit:()=>{if(!control.number.disabled)onCommit()},restoreOnEscape:()=>{markActiveKey();return control.number.value}});return control;
+ }
+ function syncSequenceNumber(control){
+  const input=control.number;setControlFlag(control.range,'disabled',input.disabled);for(const key of ['min','max','step'])setControlFlag(control.range,key,key==='max'&&control.rangeMaximum!==undefined?String(control.rangeMaximum):input[key]);setControlFlag(control.range,'value',input.value||input.min);setSequenceText(control.value,input.value||input.placeholder||'—');
+ }
+ function transformRecords(){
+  const keys=selectedKeyRecords();if(keys.length>1)return keys;
+  return [...selectedObjects].map(id=>{const frames=draft.tracks.get(id)||[],exact=frames.find(frame=>frame.time===draft.time),latest=frames.filter(frame=>frame.time<=draft.time&&frame.effects?.length).at(-1);return {id,frame:exact||{time:draft.time,...(latest?{effects:latest.effects}:{})}}});
+ }
+ function updateTransformControls(){
+  if(!view.effectType)return;const records=transformRecords(),items=new Map(sequenceObjects(current()).map(item=>[item.id,item])),blocked=!!playback||!!pointerDrag||!!timeDrag,types=records.map(record=>record.frame.effects?.[0]?.type||'none'),type=types.every(type=>type===types[0])?types[0]||'none':'mixed',action=transformActions[type],allEditable=records.length>0&&records.every(record=>transformSupported(items.get(record.id)));
+  setControlFlag(view.effectType,'value',type);setControlFlag(view.effectType,'disabled',blocked||!allEditable);setControlFlag(view.effectType.querySelector('[value=mixed]'),'hidden',type!=='mixed');view.effectType.title=allEditable?'':'接続中の線の大きさと向きは接続先で決まります。';
+  const effects=records.map(record=>record.frame.effects?.find(effect=>effect.type===type)),same=field=>effects.length&&effects.every(effect=>effect&&effect[field]===effects[0]?.[field]),disabled=blocked||!allEditable||!action||records.some(({id,frame})=>!draft.tracks.get(id)?.includes(frame));
+  const label=action?.parameter||'設定値',unit=action?.unit||'';if(view.effectValueControl.label.firstChild.nodeValue!==label+'：')view.effectValueControl.label.firstChild.nodeValue=label+'：';if(view.effectValueControl.unitNode.nodeValue!==unit)view.effectValueControl.unitNode.nodeValue=unit;
+  for(const control of [view.effectValueControl.range,view.effectValue]){for(const [key,value]of Object.entries({min:action?.min??0,max:action?.max??400,step:1}))setControlFlag(control,key,String(value));if(control.getAttribute('aria-label')!==label)control.setAttribute('aria-label',label)}
+  setControlFlag(view.effectDuration,'min',String((action?.minimumDuration??100)/1000));
+  for(const [input,field]of [[view.effectValue,'value'],[view.effectDuration,'duration']]){setControlFlag(input,'disabled',disabled);setControlFlag(input,'placeholder',!action?'—':same(field)?'':'混在');if(document.activeElement!==input||disabled)setControlFlag(input,'value',action&&same(field)?String(field==='duration'?effects[0][field]/1000:effects[0][field]):'')}
+  const ends=records.map(({id,frame})=>{const clip=frameMotion(id,frame)?groupFor(frameMotion(id,frame)):recordingClipAt(id,frame.time);return (clip?.end??Math.min(durationMs,frame.time+1000))-frame.time});view.effectDurationControl.rangeMaximum=Math.max((action?.minimumDuration??100)/1000,Math.min(60,...ends.map(end=>end/1000)));view.appearanceDurationControl.rangeMaximum=Math.max(.1,view.effectDurationControl.rangeMaximum);
+  syncSequenceNumber(view.effectValueControl);syncSequenceNumber(view.effectDurationControl);syncSequenceNumber(view.appearanceDurationControl);
+ }
+ function changeTransform(kind='type'){
+  if(!active||playback||pointerDrag||timeDrag||view.effectType.disabled||kind!=='type'&&(kind==='value'?view.effectValue:view.effectDuration).disabled)return;
+  const type=view.effectType.value,action=transformActions[type],records=transformRecords(),items=new Map(sequenceObjects(current()).map(item=>[item.id,item])),changes=[];if(type!=='none'&&!action)return;
+  for(const {id,frame:source}of records){if(!transformSupported(items.get(id)))return;const existing=draft.tracks.get(id)?.find(frame=>frame.time===source.time),old=existing?.effects?.[0];if(type==='none'&&!old)continue;
+   let group=existing?groupFor(frameMotion(id,existing)):recordingClipAt(id,source.time);const duration=kind==='type'?Math.max(action?.minimumDuration??100,Math.min(1000,(group?.end??source.time+1000)-source.time)):kind==='duration'?Math.round(Number(view.effectDuration.value)*1000):old?.duration,value=kind==='type'?action?.initial:kind==='value'?Number(view.effectValue.value):old?.value,effect=action?{type,value,duration,...(old?.type===type&&old.from!==undefined?{from:old.from}:{})}:null;
+   const proposal={...source,...existing};if(effect)proposal.effects=[effect];else delete proposal.effects;
+   const needed=effectDuration(proposal),plan=recordingPlan(id,source.time,needed);if(plan.error){reportStartError(plan.error);notify(plan.error);markActiveKey();return}group=plan.clip;
+   try{if(kind==='duration'&&view.effectDuration.value===''||kind==='value'&&view.effectValue.value==='')throw Error('設定値と所要時間を入力してください。');validateTransformEffects(proposal,group.end);if(!inBand(group,source.time)||source.time+needed>group.end||source.time<0||group.end>durationMs)throw Error('エフェクトがクリップ内に収まる所要時間を指定してください。')}catch(error){notify(error.message);markActiveKey();return}
+   changes.push({id,time:source.time,effect,needed});
+  }
+  if(!changes.length){markActiveKey();return}
+  for(const change of changes){const frame=recordAt(change.id,change.time,change.needed,false);if(change.effect)frame.effects=[change.effect];else delete frame.effects;renderMarker(change.id,change.time)}
+  renderStarts();setTime(draft.time,{snap:false});rebuildRegions();persistDraft();
  }
  function paintState(item){
   paintPosition(item.id,positionAt(item));const node=objects.get(item.id);if(!node)return;
-  const state=appearanceAt(item),ghost=!playback&&selectedObjects.has(item.id)&&(!state.visible||state.opacity<=.001||state.scale<=.001),wasGhost=node.classList.contains('motion-object-ghost');
+  const state=appearanceAt(item),transform=transformAt(item),ghost=!playback&&selectedObjects.has(item.id)&&(!state.visible||state.opacity<=.001||state.scale*transform.scale<=.001),wasGhost=node.classList.contains('motion-object-ghost');
   if(ghost!==wasGhost){node.classList.toggle('motion-object-ghost',ghost);if(ghost){node.dataset.motionGhostTitle=node.getAttribute('title')||'';node.title='非表示中（編集用の確認表示）'}else{if(node.dataset.motionGhostTitle)node.title=node.dataset.motionGhostTitle;else node.removeAttribute('title');delete node.dataset.motionGhostTitle}}
   const display=ghost?(node.dataset.motionDisplay==='none'?'block':node.dataset.motionDisplay):state.visible?node.dataset.motionDisplay:'none';if(node.style.display!==display)node.style.setProperty('display',display,'important');
-  const sampleScale=ghost&&state.scale<=.001?1:state.scale,scale=String(sampleScale);if(node.dataset.motionScale!==scale){node.style.transform=node.dataset.motionTransform+(sampleScale===1?'':' scale('+scale+')');node.dataset.motionScale=scale}
+  const combined=state.scale*transform.scale,sampleScale=ghost&&combined<=.001?1:combined,scale=String(sampleScale),rotation=String(transform.rotation);if(node.dataset.motionScale!==scale||node.dataset.motionRotation!==rotation){node.style.transform=node.dataset.motionTransform+(transform.rotation?' rotate('+rotation+'deg)':'')+(sampleScale===1?'':' scale('+scale+')');node.dataset.motionScale=scale;node.dataset.motionRotation=rotation}
   const opacity=String(Math.round(state.opacity*10000)/10000);if(node.dataset.motionFade!==opacity){if(state.opacity===1){if(node.dataset.motionOpacityStyle)node.style.opacity=node.dataset.motionOpacityStyle;else node.style.removeProperty('opacity')}else node.style.opacity=String(Number(node.dataset.motionOpacity)*state.opacity);node.dataset.motionFade=opacity}
   updateGhostFrame(node);
  }
  function paintSelectedGhosts(){
   if(referenceSelection){referenceSelection.node.style.setProperty('display',playback?'none':'block','important');referenceSelection.caption.hidden=!!playback;}
-  for(const item of current()){const node=objects.get(item.id);if(node&&(selectedObjects.has(item.id)||node.classList.contains('motion-object-ghost')))paintState(item)}paintConnections();
+  for(const item of sequenceObjects(current())){const node=objects.get(item.id);if(node&&(selectedObjects.has(item.id)||node.classList.contains('motion-object-ghost')))paintState(item)}paintConnections();
  }
  function installCastPreview(){
   const bar=document.createElement('div');bar.className='motion-cast-preview';bar.hidden=true;bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','キャストバー');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');
@@ -832,19 +975,19 @@
   const progress=Math.max(0,Math.min(1,(draft.time-clip.time)/(clip.end-clip.time))),value=String(Math.round(progress*100));ui.fill.style.transform='scaleX('+progress+')';if(ui.bar.getAttribute('aria-valuenow')!==value)ui.bar.setAttribute('aria-valuenow',value);
  }
  function objectAppearanceRecords(){
-  const time=Math.round(draft.time/stepMs)*stepMs,items=new Map(current().map(item=>[item.id,item]));
-  return [...selectedObjects].map(id=>{let exact=null,latest=null;for(const frame of draft.tracks.get(id)||[]){if(frame.time>time)break;if(frame.time===time)exact=frame;if(typeof frame.visible==='boolean')latest=frame}const running=latest?.appearance&&time<latest.time+effectDuration(latest)?latest.appearance:null;return {id,frame:exact&&typeof exact.visible==='boolean'?exact:{...exact,time,visible:visibleAt(items.get(id),time),...(running?{appearance:running}:{})}}});
+  const time=Math.round(draft.time/stepMs)*stepMs,items=new Map(sequenceObjects(current()).map(item=>[item.id,item]));
+  return [...selectedObjects].map(id=>{let exact=null,latest=null;for(const frame of draft.tracks.get(id)||[]){if(frame.time>time)break;if(frame.time===time)exact=frame;if(typeof frame.visible==='boolean')latest=frame}const running=latest?.appearance&&time<latest.time+appearanceEffectDuration(latest)?latest.appearance:null;return {id,frame:exact&&typeof exact.visible==='boolean'?exact:{...exact,time,visible:visibleAt(items.get(id),time),...(running?{appearance:running}:{})}}});
  }
  function changeAppearanceRecords(records,durationOnly=false,createKeys=false){
   const action=view.visible.value,input=view.appearanceDuration.value,explicit=input!==''&&Number.isFinite(Number(input)),duration=readAppearanceDuration(view.appearanceDuration);
-  const items=new Map(current().map(item=>[item.id,item])),changes=[];
+  const items=new Map(sequenceObjects(current()).map(item=>[item.id,item])),changes=[];
   for(const {id,frame}of records){
    const type=durationOnly?frame.appearance?.type:action,definition=appearanceAction(type),timed=!!definition?.duration;
    if(!definition||!definition.supports(items.get(id)))return;
-   const nextDuration=timed?(durationOnly?duration:explicit?duration:effectDuration(frame)||defaultEffectDuration(type)):0;
+   const nextDuration=timed?(durationOnly?duration:explicit?duration:appearanceEffectDuration(frame)||defaultEffectDuration(type)):0;
    const existing=draft.tracks.get(id)?.find(key=>key.time===frame.time);
    let group=existing?groupFor(frameMotion(id,existing)):createKeys?draft.starts.find(clip=>clip.objectId===id&&inBand(clip,frame.time)):groupFor(frameMotion(id,frame));
-   if(!group&&createKeys){group={time:Math.min(frame.time,durationMs-stepMs),end:Math.min(durationMs,Math.max(frame.time+1000,frame.time+nextDuration))};if(draft.starts.some(clip=>clip.objectId===id&&group.time<clip.end&&clip.time<group.end)){notify(reportClipOverlap());updateAppearanceControls(true);return}}
+   if(createKeys){const plan=recordingPlan(id,frame.time,nextDuration);if(plan.error){reportStartError(plan.error);notify(plan.error);updateAppearanceControls(true);return}group=plan.clip;}
    if(!group||timed&&(durationOnly&&!explicit||!validAppearanceDuration(definition,nextDuration,frame.time,group.end))||!inBand(group,frame.time+nextDuration)){const message='選択した対象のエフェクトがクリップ内に収まる所要時間を指定してください。';reportStartError(message);notify(message);updateAppearanceControls(true);return}
    changes.push({id,frame,type,duration:nextDuration});
   }
@@ -852,14 +995,14 @@
   if(createKeys)renderStarts();reportStartError();setTime(draft.time,{snap:false});updateAppearanceControls(true);rebuildRegions();persistDraft();
  }
  function changeVisibility(event){
-  if(!active||!pickedItem||playback||pointerDrag||timeDrag)return;
+  if(!active||!pickedItem||playback||pointerDrag||timeDrag||event?.target===view.appearanceDuration&&view.appearanceDuration.disabled)return;
   const keys=selectedKeyRecords();if(keys.length>1){changeAppearanceRecords(keys,event?.target===view.appearanceDuration);return}
   if(selectedObjects.size>1){changeAppearanceRecords(objectAppearanceRecords(),event?.target===view.appearanceDuration,true);return}
-  const action=view.visible.value,definition=appearanceAction(action),timed=!!definition?.duration,duration=timed?(event?.target!==view.appearanceDuration&&view.appearanceDefault&&definition.defaultOnSelect?defaultEffectDuration(action):readAppearanceDuration(view.appearanceDuration)):0;
+  const action=view.visible.value,definition=appearanceAction(action),timed=!!definition?.duration,durationOnly=event?.target===view.appearanceDuration,explicit=view.appearanceDuration.value!=='',clip=recordingClipAt(picked,draft.time),initial=Math.max(appearanceDurationParameter.min,Math.min(defaultEffectDuration(action),(clip?.end||durationMs)-draft.time)),duration=timed?(!durationOnly&&view.appearanceDefault&&definition.defaultOnSelect?defaultEffectDuration(action):!durationOnly&&!explicit?initial:readAppearanceDuration(view.appearanceDuration)):0;
   if(!definition||!definition.supports(pickedItem))return;
   setTime(draft.time);
-  const group=recordingClipAt(picked,draft.time)||startGroup(picked);
-  if(timed&&(view.appearanceDuration.value===''||!validAppearanceDuration(definition,duration,draft.time,group?.end??durationMs))){const message='エフェクトが区間内に収まる時間を指定してください。';reportStartError(message);notify(message);updateAppearanceControls(true);return}
+  const group=recordingClipAt(picked,draft.time);
+  if(timed&&(durationOnly&&!explicit||!validAppearanceDuration(definition,duration,draft.time,group?.end??durationMs))){const message='エフェクトが区間内に収まる時間を指定してください。';reportStartError(message);notify(message);updateAppearanceControls(true);return}
   const frame=recordAt(picked,draft.time,duration);if(!frame){setTime(draft.time);updateAppearanceControls(true);return}writeAppearance(frame,definition,duration);
   reportStartError();renderMarker(picked,draft.time);describeMarker(rows.get(picked).markers.get(draft.time),rows.get(picked),draft.time);setTime(draft.time,{snap:false});updateAppearanceControls(true);rebuildRegions();persistDraft();
  }
@@ -910,10 +1053,12 @@
  function setSequenceText(node,value){const text=String(value),first=node.firstChild;if(first?.nodeType===Node.TEXT_NODE&&node.childNodes.length===1){if(first.nodeValue!==text)first.nodeValue=text}else if(node.textContent!==text)node.textContent=text}
  function setControlFlag(node,property,value){if(node[property]!==value)node[property]=value}
  function markActiveKey(){
+  if(!desktop.matches)return;
   if(view?.buildingTracks)return;
+  if(view.moveMethod){const keys=selectedKeyRecords(),values=keys.map(key=>key.frame.moveMethod||'linear');view.moveMethod.value=values.length&&values.every(value=>value===values[0])?values[0]:'mixed';view.moveMethod.disabled=!keys.length||keys.some(key=>!Number.isFinite(key.frame.x)||!!keyLayoutPosition(key.id,key.frame).error)||!!playback||!!pointerDrag||!!timeDrag}
   const next=rows.get(picked)?.markers.get(draft.time)||null;
   if(activeKey!==next){activeKey?.setAttribute('aria-pressed','false');next?.setAttribute('aria-pressed','true');activeKey=next}
-  updateTimelineZoomControls();updateBandProperties();updateAppearanceControls();const blocked=unsupported||!!playback||!!pointerDrag||!!timeDrag;setControlFlag(view.visible,'disabled',!pickedItem||blocked||(selectedObjects.size<2&&!recordingBand&&draft.time<(groupFor(motionFor(picked))?.time??0)));setControlFlag(view.timeInput,'disabled',!next||blocked||selectedObjects.size>1&&selectedKeys.size<2);for(const control of [view.x,view.y,view.xRange,view.yRange])setControlFlag(control,'disabled',blocked||!canEditPosition());for(const control of view.startControls){const disabled=blocked;if(control.disabled!==disabled)control.disabled=disabled;}updateClipSelection();
+  updateTimelineZoomControls();updateBandProperties();updateAppearanceControls();updateTransformControls();const blocked=unsupported||!!playback||!!pointerDrag||!!timeDrag;setControlFlag(view.visible,'disabled',!pickedItem||blocked);setControlFlag(view.timeInput,'disabled',!next||blocked||selectedObjects.size>1&&selectedKeys.size<2);for(const control of [view.x,view.y,view.xRange,view.yRange])setControlFlag(control,'disabled',blocked||!canEditPosition());for(const control of view.startControls){const disabled=blocked;if(control.disabled!==disabled)control.disabled=disabled;}updateClipSelection();
  }
  function playbackButtonMarkup(paused){return '<svg viewBox="0 0 20 20" aria-hidden="true">'+(paused?'<path d="M5 3h4v14H5zM12 3h4v14h-4z"/>':'<path d="M5 3l12 7-12 7z"/>')+'</svg>'}
  function closeSequenceMenu(){if(sequenceMenu)setMenuOpen(sequenceMenu,false);menuOwner=menuPage=null}
@@ -929,6 +1074,9 @@
   menuOwner=data;menuPage=current();sequenceMenu.replaceChildren();sequenceMenu._opener=target;sequenceMenu.setAttribute('aria-label',kind==='key'?'キーフレームの操作':'クリップの操作');
   const add=(action,label,shortcut,disabled,invoke,destructive=false)=>{const button=createMenuAction({label,shortcut,disabled,destructive,onInvoke:()=>{const valid=active&&menuOwner===data&&menuPage===current()&&!playback&&!pointerDrag&&!timeDrag;closeSequenceMenu();if(valid)invoke()}});button.dataset.action=action;sequenceMenu.append(button);return button};
   if(kind==='key'){
+   const sourceItem=sequenceObjects(current()).find(item=>item.id===keyId),sourcePosition=sourceItem?positionAt(sourceItem):null;sequenceMenu.append(createMenuAction({label:'位置をコピー',disabled:!sourcePosition,onInvoke:()=>{closeSequenceMenu();copiedPosition={x:sourcePosition.x,y:sourcePosition.y};notify('ヘッド位置の座標をコピーしました。')}}));
+   const pasteAction=add('paste-position','位置を貼り付け',null,!copiedPosition||selectedKeyRecords().length>1||!!keyLayoutPosition(keyId,keyFrame).error,()=>pasteKeyPosition(keyId,keyFrame));pasteAction.title=!copiedPosition?'先に位置をコピーしてください。':keyLayoutPosition(keyId,keyFrame).error||'選択したキーの座標だけを変更します。';
+   sequenceMenu.append(createMenuSeparator());
    const single=selectedKeyRecords().length===1,layout=keyLayoutPosition(keyId,keyFrame),layoutAction=add('align-layout','レイアウトの位置に合わせる',null,!single||!!layout.error,()=>alignKeyToLayout(keyId,keyFrame));layoutAction.title=!single?'位置合わせはキーを1個だけ選択してください。':layout.error||'選択したキーの座標をレイアウトからコピーします。時刻と表示設定は変更しません。';
    if(groupContext){const unit=groupContext.units.find(unit=>unit.refs.some(ref=>ref.span.id===data.pageSequenceIds[data.page]&&ref.item.id===keyId));for(const edge of ['start','end']){const plan=groupPositionHandoff(unit,edge,keyId),error=!single?'位置合わせはキーを1個だけ選択してください。':plan.error||(plan.frame!==keyFrame?(edge==='start'?'最初の位置キーでのみ使えます。':'最後の位置キーでのみ使えます。'):null),button=add('align-'+edge,plan.label,null,!!error,()=>alignGroupPosition(unit,edge,keyFrame));button.title=error||'このキーの座標だけを変更します。キーの追加・時刻変更・クリップの伸縮はしません。'}}
    sequenceMenu.append(createMenuSeparator());
@@ -948,16 +1096,26 @@
  function installSequenceMenu(){
   sequenceMenu=document.createElement('div');sequenceMenu.id='motionContextMenu';sequenceMenu.className='object-context-menu';sequenceMenu.setAttribute('role','menu');setMenuOpen(sequenceMenu,false);document.body.append(sequenceMenu);
   bindMenuOutsideDismiss({menu:sequenceMenu,onDismiss:closeSequenceMenu,eventRoot:window,closeOnScroll:'user'});
-  view.root.addEventListener('contextmenu',event=>{let target=event.target.closest('.motion-keyframe,.motion-row-clip');if(!target&&event.target.closest('.motion-playhead-line'))target=keyAtPointer(event)||document.elementsFromPoint(event.clientX,event.clientY).map(node=>node.closest?.('.motion-row-clip')).find(Boolean);if(target)openSequenceMenu(event,target,target.matches('.motion-keyframe')?'key':'clip')},true);
+  view.root.addEventListener('contextmenu',event=>{
+   const label=event.target.closest('.motion-track-label');if(groupContext||!label||playback||pointerDrag||timeDrag)return;
+   const id=event.target.closest('[data-member-id]')?.dataset.memberId||label.closest('.motion-track-row')?.dataset.id;
+   if(!sequenceObjects(current()).some(item=>item.id===id))return;
+   event.preventDefault();event.stopImmediatePropagation();closeSequenceMenu();
+   sequenceMenu.replaceChildren(createMenuAction({label:'位置をコピー',onInvoke:()=>{closeSequenceMenu();copyHeadPosition(id)}}));
+   addPhoneMenuClose(sequenceMenu,closeSequenceMenu);setMenuOpen(sequenceMenu,true,{trigger:label});
+   sequenceMenu.style.left=Math.max(8,Math.min(event.clientX,innerWidth-sequenceMenu.offsetWidth-8))+'px';sequenceMenu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-sequenceMenu.offsetHeight-8))+'px';
+  },true);
+  view.root.addEventListener('contextmenu',event=>{let target=event.target.closest('.motion-keyframe,.motion-row-clip');if(!target&&event.target.closest('.motion-playhead-line,.motion-range-edge'))target=keyAtPointer(event)||document.elementsFromPoint(event.clientX,event.clientY).map(node=>node.closest?.('.motion-row-clip')).find(Boolean);if(target)openSequenceMenu(event,target,target.matches('.motion-keyframe')?'key':'clip');else openTimeRangeMenu(event)},true);
   view.root.addEventListener('keydown',event=>{if(event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10'))return;const target=event.target.closest('.motion-keyframe,.motion-row-clip');if(!target)return;const r=target.getBoundingClientRect();openSequenceMenu({clientX:r.left+r.width/2,clientY:r.bottom,preventDefault:()=>event.preventDefault(),stopImmediatePropagation:()=>event.stopImmediatePropagation()},target,target.matches('.motion-keyframe')?'key':'clip')});
  }
  function pausePlayback(){
   if(!playback)return;
   playback=null;syncPlaylistPlayback();if(animationFrame)cancelAnimationFrame(animationFrame);animationFrame=0;
-  view.play.innerHTML=playbackButtonMarkup(false);view.play.title='再生';view.play.setAttribute('aria-label','再生');view.play.setAttribute('aria-pressed','false');view.preview.inert=false;view.root.classList.remove('motion-playing');
+  view.play.innerHTML=playbackButtonMarkup(false);view.play.title='再生';view.play.setAttribute('aria-label','再生');view.play.setAttribute('aria-pressed','false');view.preview.inert=!desktop.matches;view.root.classList.remove('motion-playing');
   paintSelectedGhosts();markActiveKey();
  }
- function sequenceEnd(){return Math.max(0,...draft.starts.filter(group=>rows.has(group.objectId)).map(group=>group.end))}
+ // Playback duration is a data property, independent of whether editor rows exist.
+ function sequenceEnd(){const ids=new Set(sequenceObjects(current()).filter(item=>sequenceTarget(item)&&!item.locked).map(item=>item.id));return Math.max(0,...draft.starts.filter(clip=>castClip(clip)||ids.has(clip.objectId)).map(clip=>clip.end))}
  function invalidatePlaybackRange(){playbackRangeRevision++;playbackRangeCache=null;if(view)view.playbackEndDirty=true}
  function playbackRange(){
   const scope=view.scope.value,group=scope==='group'?playlistCurrentGroup():null,phase=scope==='phase'?data.page:null,key=playbackRangeRevision+':'+scope+':'+group+':'+phase;
@@ -967,7 +1125,7 @@
  function buildPlaybackRange(){
   if(view.scope.value==='phase')return [{id:data.pageSequenceIds[data.page],index:data.page,end:unsupported?0:sequenceEnd()}];
   const ids=view.scope.value==='group'?groupMembers(playlistCurrentGroup()?.slice(6)):playlistIds();
-  return ids.map(id=>{const index=data.pageSequenceIds.indexOf(id),items=data.pages[index]||[],ids=new Set(items.filter(item=>sequenceTarget(item)&&!item.locked).map(item=>item.id));const value=drafts.get(id)||storedSequences.get(id);return {id,index,end:data.pageBoardShapes[index]==='image4'?0:Math.max(0,...(value?.starts||[]).filter(clip=>castClip(clip)||ids.has(clip.objectId)).map(clip=>clip.end))}}).filter(entry=>entry.end>0);
+  return ids.map(id=>{const index=data.pageSequenceIds.indexOf(id),items=sequenceObjects(data.pages[index]||[]),ids=new Set(items.filter(item=>sequenceTarget(item)&&!item.locked).map(item=>item.id));const value=drafts.get(id)||storedSequences.get(id);return {id,index,end:data.pageBoardShapes[index]==='image4'?0:Math.max(0,...(value?.starts||[]).filter(clip=>castClip(clip)||ids.has(clip.objectId)).map(clip=>clip.end))}}).filter(entry=>entry.end>0);
  }
  function syncPlaybackPosition(range=playback?.range||playbackRange()){
   if(!playback){const group=playlistCurrentGroup();setControlFlag(view.scope.querySelector('[value=group]'),'disabled',!group);if(!group&&view.scope.value==='group'){view.scope.value='phase';range=playbackRange()}}
@@ -991,12 +1149,12 @@
   finishScrub(null);finishMove(null,true);
   const range=Array.isArray(rangeOverride)?rangeOverride:playbackRange(),at=range.findIndex(entry=>entry.index===data.page),endTime=range[at]?.end||0;if(!endTime){if(!range.length)return;const ids=view.scope.value==='group'?groupMembers(playlistCurrentGroup()?.slice(6)):playlistIds(),current=ids.indexOf(data.pageSequenceIds[data.page]),next=range.find(entry=>ids.indexOf(entry.id)>current)||range[0];visitPlaybackPhase(next,0);play(range);return}
   if(draft.time>=endTime)setTime(0);
-  const session={owner:data,page:current(),range,at,endTime,startTime:draft.time,startedAt:performance.now(),rate:playbackRate,items:current().filter(item=>!item.locked&&draft.tracks.has(item.id)&&objects.has(item.id))};
+  const session={owner:data,page:current(),range,at,endTime,startTime:draft.time,startedAt:performance.now(),rate:playbackRate,items:sequenceObjects(current()).filter(item=>!item.locked&&draft.tracks.has(item.id)&&objects.has(item.id))};
   playback=session;closePlaylistMenu();syncPlaylistPlayback();view.play.innerHTML=playbackButtonMarkup(true);view.play.title='一時停止';view.play.setAttribute('aria-label','一時停止');view.play.setAttribute('aria-pressed','true');view.preview.inert=true;view.root.classList.add('motion-playing');
   paintSelectedGhosts();markActiveKey();
   const tick=now=>{
    animationFrame=0;if(playback!==session)return;
-   if(!active||!desktop.matches||data!==session.owner||current()!==session.page||document.hidden){pausePlayback();return}
+   if(!active||data!==session.owner||current()!==session.page||document.hidden){pausePlayback();return}
    setTime(Math.min(session.endTime,session.startTime+Math.max(0,now-session.startedAt)*session.rate),{snap:false,fromPlayback:true});
    if(draft.time>=session.endTime){const next=session.range[session.at+1];pausePlayback();if(next){visitPlaybackPhase(next,0);play(session.range)}return}
    animationFrame=requestAnimationFrame(tick);
@@ -1032,6 +1190,7 @@
   view.root.querySelector('.motion-timeline-caption').append(group);pixelsPerSecond=100*(timelineZoomLevels.includes(viewSettings.motionTimelineZoom)?viewSettings.motionTimelineZoom:1);updateTimelineZoomControls();
  }
  function syncTimelineExtent(){
+  if(!desktop.matches)return;
   if(!view)return;
   const timeWidth=timelineDurationMs/1000*pixelsPerSecond+'px',secondWidth=pixelsPerSecond+'px';
   if(view.root.style.getPropertyValue('--motion-time-width')!==timeWidth)view.root.style.setProperty('--motion-time-width',timeWidth);
@@ -1047,44 +1206,101 @@
   const next=Math.min(durationMs,Math.max(10000,Math.ceil((time+1000)/10000)*10000));if(next<=timelineDurationMs)return false;
   timelineDurationMs=next;syncTimelineExtent();return true;
  }
- function timelineExtentForClips(){const ids=new Set(current().filter(item=>sequenceTarget(item)&&!item.locked).map(item=>item.id));return Math.min(durationMs,Math.max(10000,Math.ceil((Math.max(0,...(draft?.starts||[]).filter(clip=>castClip(clip)||ids.has(clip.objectId)).map(clip=>clip.end))+1000)/10000)*10000))}
+ function timelineExtentForClips(){const ids=new Set(sequenceObjects(current()).filter(item=>sequenceTarget(item)&&!item.locked).map(item=>item.id));return Math.min(durationMs,Math.max(10000,Math.ceil((Math.max(0,...(draft?.starts||[]).filter(clip=>castClip(clip)||ids.has(clip.objectId)).map(clip=>clip.end))+1000)/10000)*10000))}
  function reconcileTimelineExtent(){
   if(groupContext)return;if(!draft||unsupported||pointerDrag||timeDrag)return;const next=timelineExtentForClips();if(next===timelineDurationMs)return;
   timelineDurationMs=next;syncTimelineExtent();syncTimelineScroll(view.horizontal.scrollLeft);if(draft.time>next)setTime(next,{snap:false});
  }
  function growTimelineToClips(){if(!unsupported&&draft)growTimeline(Math.max(0,...draft.starts.map(clip=>clip.end)))}
  function syncTimelineScroll(value){
+  // This scroll belongs to the editor timeline, not the shared playback canvas.
+  if(!desktop.matches)return;
   const x=Math.max(0,Math.min(view.playbackScrollMax||0,value));
   for(const node of [view.horizontal,view.timelineScroll,view.timelineHeader,view.castRows,...view.rows.querySelectorAll('.motion-row-section')])if(node.scrollLeft!==x)node.scrollLeft=x;
+  view.timelineScrollX=x;
   const timeline=view.timelineScroll.parentElement,start=String(x<.5),position=x+'px';if(timeline.dataset.atStart!==start)timeline.dataset.atStart=start;if(timeline.style.getPropertyValue('--motion-scroll-x')!==position)timeline.style.setProperty('--motion-scroll-x',position);
  }
  function followPlaybackTime(){
+  if(!desktop.matches)return;
   const horizontal=view.horizontal,width=view.playbackViewportWidth;if(!horizontal||!width)return;
-  const x=groupTime()/1000*pixelsPerSecond,left=horizontal.scrollLeft;
+  const x=groupTime()/1000*pixelsPerSecond,left=view.timelineScrollX||0;
   if(x>=left&&x<left+width-8)return;
   const page=Math.max(1,width-16),next=Math.min(view.playbackScrollMax,Math.max(0,Math.floor(x/page)*page));
   if(Math.abs(next-left)>.5){syncTimelineScroll(next)}
  }
  function scrubPaintItems(){
-  const items=current(),plan=view.scrubPaintPlan;
+  const items=sequenceObjects(current()),plan=view.scrubPaintPlan;
   if(plan?.items===items&&plan.draft===draft&&plan.preview===preview&&plan.revision===playbackRangeRevision)return plan.animated;
   view.scrubPaintPlan={items,draft,preview,revision:playbackRangeRevision,animated:items.filter(item=>draft.tracks.has(item.id)&&!item.locked&&objects.has(item.id))};return items;
  }
  function setTime(value,{snap=true,fromPlayback=false}={}){
   if(!active||pointerDrag)return;coordinateGesture=null;
+  if(!fromPlayback)paintTimeRange();
   if(!fromPlayback)pausePlayback();
   const localMax=groupContext?.spans.find(span=>span.index===data.page)?.length??timelineDurationMs;const time=unsupported?0:Math.max(0,Math.min(localMax,snap?Math.round(value/stepMs)*stepMs:value));draft.time=time;
-  const progress='calc(var(--motion-second-width,100px) * '+(time+groupOffset())/1000+')';
+  if(desktop.matches){const progress='calc(var(--motion-second-width,100px) * '+(time+groupOffset())/1000+')';
   // 時刻はヘッドと追加ボタンだけに渡す。ワークスペース全体へ継承すると全行のスタイル計算が走る。
   view.timePositionNodes??=[view.scale.querySelector('.motion-playhead'),view.root.querySelector('.motion-playhead-line'),view.addSlot];
   for(const node of view.timePositionNodes)if(node.style.getPropertyValue('--motion-time-progress')!==progress)node.style.setProperty('--motion-time-progress',progress);
+  }
   if(fromPlayback)followPlaybackTime();
   const display=seconds(time);
   if(!fromPlayback&&view.playbackEndDirty){view.playbackEnd=sequenceEnd();view.playbackEndDirty=false}
-  if(view.timeInput.value!==display)view.timeInput.value=display;syncPlaybackPosition();
-  if(view.scale.getAttribute('aria-valuenow')!==seconds(groupTime())){view.scale.setAttribute('aria-valuenow',seconds(groupTime()));view.scale.setAttribute('aria-valuetext',seconds(groupTime())+'秒')}
+  if(desktop.matches&&view.timeInput.value!==display)view.timeInput.value=display;syncPlaybackPosition();
+  if(desktop.matches&&view.scale.getAttribute('aria-valuenow')!==seconds(groupTime())){view.scale.setAttribute('aria-valuenow',seconds(groupTime()));view.scale.setAttribute('aria-valuetext',seconds(groupTime())+'秒')}
   if(!unsupported){for(const item of fromPlayback?playback.items:scrubPaintItems())paintState(item);paintConnections()}paintCast();
-  if(pickedItem)showPosition(positionAt(pickedItem));markActiveKey();
+  if(desktop.matches){if(pickedItem)showPosition(positionAt(pickedItem));markActiveKey()}
+ }
+ // A range is editor state scoped to one phase, not persisted sequence data.
+ let timeRange=null;
+ function paintTimeRange(){
+  if(!desktop.matches)return;
+  if(timeRange&&(timeRange.owner!==data||timeRange.draft!==draft))timeRange=null;
+  for(const band of view.rangeBands||[]){setControlFlag(band,'hidden',!timeRange);if(timeRange){band.style.left=((timeRange.start+groupOffset())/1000*pixelsPerSecond)+'px';band.style.width=((timeRange.end-timeRange.start)/1000*pixelsPerSecond)+'px'}}
+ }
+ function rangePointerTime(event){const value=(event.clientX-view.scale.getBoundingClientRect().left)/pixelsPerSecond*1000-groupOffset();return Math.max(0,Math.min(groupContext?.spans.find(span=>span.index===data.page)?.length??timelineDurationMs,Math.round(value/stepMs)*stepMs))}
+ function beginTimeRange(event,edge=null){
+  if(!active||unsupported||playback||pointerDrag||timeDrag||event.button!==0||event.isPrimary===false)return;
+  event.preventDefault();event.stopImmediatePropagation();closeSequenceMenu();
+  const before=timeRange?{...timeRange}:null,at=rangePointerTime(event),anchor=edge?(edge==='start'?timeRange.end:timeRange.start):at;
+  timeRange={owner:data,draft,start:Math.min(anchor,at),end:Math.max(anchor,at)};paintTimeRange();
+  timeDrag={range:true,pointerId:event.pointerId,surface:view.scale,anchor,before,owner:data,page:current()};view.scale.setPointerCapture(event.pointerId);
+ }
+ function planTimeShift(boundary,delta){
+  const record=encodeDraft(draft),fail=message=>({error:message});let changed=false;
+  for(const clip of record.starts){const oldStart=clip.time,oldEnd=clip.end;if(oldStart>=boundary){clip.time+=delta;clip.end+=delta;changed=true}else if(oldEnd>boundary){clip.end+=delta;changed=true}if(clip.time<0||clip.end>durationMs||clip.end-clip.time<stepMs)return fail('移動後のクリップが0～300秒の範囲外になるか、短すぎるため変更できません。')}
+  for(const clip of record.starts)if(record.starts.some(other=>other.id!==clip.id&&other.objectId===clip.objectId&&clip.time<other.end&&other.time<clip.end))return fail('移動後にクリップが重なるため変更できません。');
+  for(const [,frames]of record.tracks){let previous=-1;for(const frame of frames.slice().sort((a,b)=>a.time-b.time)){if(frame.time>=boundary){frame.time+=delta;changed=true}if(frame.time<=previous)return fail('移動後にキーが同時刻で重なるか、順序が逆転するため変更できません。');previous=frame.time}}
+  if(!changed)return fail('この範囲より後ろに移動できるクリップやキーがありません。');
+  try{decodeDraft(record)}catch{return fail('移動後にキーや表示・エフェクトがクリップ内に収まらないため変更できません。')}
+  return {record};
+ }
+ function applyTimeShift(range,insert){
+  if(!active||range.owner!==data||range.draft!==draft||playback||pointerDrag||timeDrag)return;
+  const delta=(range.end-range.start)*(insert?1:-1),plan=planTimeShift(insert?range.start:range.end,delta);if(plan.error){reportStartError(plan.error);notify(plan.error);return}
+  const saved=captureEditorView(),next=decodeDraft(plan.record),activeMotions=draft.activeMotions,boundary=insert?range.start:range.end;for(const key of saved.keys)if(key.time>=boundary)key.time+=delta;
+  sequenceHistory();Object.assign(draft,next,{time:saved.time,activeMotions});persistDraft();timeRange=null;owner=page=null;refresh();restoreEditorView(saved);paintTimeRange();notify(seconds(Math.abs(delta))+'秒'+(insert?'挿入しました':'短縮しました'));
+ }
+ function openTimeRangeMenu(event){
+  if(!timeRange||timeRange.owner!==data||timeRange.draft!==draft||timeRange.end<=timeRange.start||!active||playback||pointerDrag||timeDrag)return false;
+  const inTimeline=event.target.closest('.motion-time-scale,.motion-track,.motion-playhead-line,.motion-range-band,.motion-timeline-scroll,.motion-row-section,.motion-cast-rows');if(!inTimeline)return false;
+  const time=(event.clientX-view.scale.getBoundingClientRect().left)/pixelsPerSecond*1000-groupOffset();if(time<timeRange.start||time>timeRange.end)return false;
+  event.preventDefault();event.stopImmediatePropagation();closeSequenceMenu();document.dispatchEvent(new CustomEvent('menu-context-changing',{detail:{source:'sequence'}}));closeObjectContextMenu();closeColorPopovers();
+  const range={...timeRange};menuOwner=data;menuPage=current();sequenceMenu.replaceChildren();sequenceMenu._opener=view.scale;sequenceMenu.setAttribute('aria-label','時間範囲の操作');
+  for(const insert of [true,false]){const plan=planTimeShift(insert?range.start:range.end,(range.end-range.start)*(insert?1:-1)),button=createMenuAction({label:seconds(range.end-range.start)+'秒'+(insert?'挿入':'短縮'),onInvoke:()=>{const valid=menuOwner===data&&menuPage===current();closeSequenceMenu();if(valid)applyTimeShift(range,insert)}});button.dataset.action=insert?'time-insert':'time-close';if(plan.error)button.title=plan.error;sequenceMenu.append(button)}
+  addPhoneMenuClose(sequenceMenu,closeSequenceMenu);setMenuOpen(sequenceMenu,true);sequenceMenu.style.left=Math.max(8,Math.min(event.clientX,innerWidth-sequenceMenu.offsetWidth-8))+'px';sequenceMenu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-sequenceMenu.offsetHeight-8))+'px';return true;
+ }
+ function installTimeRange(){
+  view.rangeBands=[];
+  for(const parent of [view.scale,view.root.querySelector('.motion-playhead-line-track')]){const band=document.createElement('div');band.className='motion-range-band';band.hidden=true;for(const edge of ['start','end']){const handle=document.createElement('span');handle.className='motion-range-edge';handle.dataset.edge=edge;handle.title='ドラッグして範囲の'+(edge==='start'?'開始':'終了')+'を変更';handle.onpointerdown=event=>beginTimeRange(event,edge);band.append(handle)}parent.append(band);view.rangeBands.push(band)}
+  for(const head of [view.scale.querySelector('.motion-playhead'),view.root.querySelector('.motion-playhead-line')])head.title='ドラッグして再生位置を変更／Shift＋ドラッグで時間範囲を選択';
+  view.root.addEventListener('pointerdown',event=>{if(event.shiftKey&&event.target.closest('.motion-time-scale,.motion-playhead-line,.motion-range-edge'))beginTimeRange(event)},true);
+  document.addEventListener('pointerdown',event=>{
+   if(!active||!timeRange||timeDrag||event.button!==0||event.shiftKey||event.target.closest?.('[role="menu"],.motion-range-edge'))return;
+   const timeline=event.target.closest?.('.motion-time-scale,.motion-track,.motion-playhead-line,.motion-timeline-scroll,.motion-row-section,.motion-cast-rows'),time=(event.clientX-view.scale.getBoundingClientRect().left)/pixelsPerSecond*1000-groupOffset();
+   if(!timeline||time<timeRange.start||time>timeRange.end){timeRange=null;paintTimeRange()}
+  },true);
+  window.addEventListener('keydown',event=>{if(active&&timeRange&&!timeDrag&&event.key==='Escape'&&sequenceMenu.hidden&&!event.target.closest?.('input,textarea,select,[contenteditable="true"]')){timeRange=null;paintTimeRange();event.preventDefault();event.stopImmediatePropagation()}},true);
  }
  function chooseTime(event,surface){
   if(!active||unsupported||event.button!==0||event.isPrimary===false||pointerDrag||timeDrag)return;
@@ -1116,6 +1332,7 @@
  // Head input is coalesced only while scrubbing; key/clip drags keep their existing path.
  function queueScrubPointer(event){
   const gesture=timeDrag;if(!gesture||event.pointerId!==gesture.pointerId)return;
+  if(gesture.range){event.preventDefault();event.stopPropagation();const at=rangePointerTime(event);timeRange.start=Math.min(gesture.anchor,at);timeRange.end=Math.max(gesture.anchor,at);paintTimeRange();return}
   if(gesture.key||gesture.group){scrubPointer(event);return}event.preventDefault();event.stopPropagation();
   gesture.pendingScrub={pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,preventDefault(){},stopPropagation(){}};
   if(gesture.scrubFrame)return;gesture.scrubFrame=requestAnimationFrame(()=>{gesture.scrubFrame=0;if(timeDrag!==gesture)return;const latest=gesture.pendingScrub;gesture.pendingScrub=null;if(latest)scrubPointer(latest)});
@@ -1150,6 +1367,7 @@
  }
  function finishScrub(event,cancel=false){
   const gesture=timeDrag;if(!gesture||event&&event.pointerId!==gesture.pointerId)return;
+  if(gesture.range){timeDrag=null;if(gesture.surface.hasPointerCapture(gesture.pointerId))gesture.surface.releasePointerCapture(gesture.pointerId);if(cancel)timeRange=gesture.before;else if(timeRange?.start===timeRange?.end)timeRange=null;paintTimeRange();return}
   if(gesture.scrubFrame)cancelAnimationFrame(gesture.scrubFrame);gesture.scrubFrame=0;const pending=gesture.pendingScrub;gesture.pendingScrub=null;if(!cancel&&pending)scrubPointer(pending);if(timeDrag!==gesture)return;
   stopClipEdgeScroll(gesture);
   if(gesture.key)clearKeyDragFeedback(gesture);
@@ -1166,8 +1384,9 @@
   reconcileTimelineExtent();markActiveKey();
  }
  function placeMarker(button,time){button.style.left='calc(var(--motion-second-width,100px) * '+(time+(groupContext&&button.dataset.rulerTime===undefined?groupOffset():0))/1000+')'}
- function describeMarker(button,row,time){const frame=draft.tracks.get(row.id)?.find(frame=>frame.time===time),motion=frame&&frameMotion(row.id,frame);paintGroupLane(button,row.ref,true);button.dataset.objectId=row.id;button.dataset.time=String(time);button.dataset.motionId=motion?.id||'';if(motion)button.style.setProperty('--motion-band-color',bandColor(groupFor(motion)));button.setAttribute('aria-label',row.label+'・'+seconds(time)+'秒の設定');button.title=(groupContext?(data.pageNames[data.page]+'／'):'')+(motion?.name||'')+'／'+(motion?groupFor(motion).name:'')+'・'+seconds(time)+'秒（ドラッグで時刻・所属クリップ変更／Ctrl・Shift＋クリックで複数選択）'+(frame?.appearance?'／'+(appearanceAction(frame.appearance.type)?.label||'')+' '+seconds(frame.appearance.duration)+'秒':'');placeMarker(button,time)}
+ function describeMarker(button,row,time){const frame=draft.tracks.get(row.id)?.find(frame=>frame.time===time),motion=frame&&frameMotion(row.id,frame);paintGroupLane(button,row.ref,true);button.dataset.objectId=row.id;button.dataset.time=String(time);button.dataset.motionId=motion?.id||'';if(motion)button.style.setProperty('--motion-band-color',bandColor(groupFor(motion)));button.setAttribute('aria-label',row.label+'・'+seconds(time)+'秒の設定');button.title=(groupContext?(data.pageNames[data.page]+'／'):'')+(motion?.name||'')+'／'+(motion?groupFor(motion).name:'')+'・'+seconds(time)+'秒（ドラッグで時刻・所属クリップ変更／Ctrl・Shift＋クリックで複数選択）'+(frame?.appearance?'／'+(appearanceAction(frame.appearance.type)?.label||'')+' '+seconds(frame.appearance.duration)+'秒':'')+(frame?.effects||[]).map(effect=>'／'+transformActions[effect.type].label+' '+effect.value+transformActions[effect.type].unit+'・'+seconds(effect.duration)+'秒').join('');placeMarker(button,time)}
  function renderMarker(id,time){
+  if(!desktop.matches)return;
   const row=rows.get(id);if(!row)return;
   let button=row.markers.get(time);
   if(!button){
@@ -1199,18 +1418,18 @@
   renderMarker(gesture.item.id,gesture.time);paintConnections();rebuildRegions();persistDraft();
  }
  function previewMovingObject(gesture,position){gesture.position=position;paintPosition(gesture.item.id,position);showPosition(position);paintConnections({id:gesture.item.id,position})}
- function listPreviewItem(event){if(!active||unsupported||playback||timeDrag||timelineResize||pointerDrag&&!pointerDrag.fromList||!reorderSource||rowDragOwner?.owner!==data||rowDragOwner?.page!==current()||!Array.from(event.dataTransfer?.types||[]).includes(reorderType))return null;return current().find(item=>item.id===reorderSource&&!item.locked&&sequenceTarget(item))}
+ function listPreviewItem(event){if(!active||unsupported||playback||timeDrag||timelineResize||pointerDrag&&!pointerDrag.fromList||!reorderSource||rowDragOwner?.owner!==data||rowDragOwner?.page!==current()||!Array.from(event.dataTransfer?.types||[]).includes(reorderType))return null;return sequenceObjects(current()).find(item=>item.id===reorderSource&&!item.locked&&sequenceTarget(item))}
  function moveFromList(event){
   const item=listPreviewItem(event);if(!item)return false;event.preventDefault();event.stopPropagation();clearReorderTarget();
   if(!pointerDrag){setTime(draft.time);selectObject(item.id);pointerDrag={fromList:true,item,owner:data,page:current(),time:draft.time,before:positionAt(item),position:positionAt(item),bounds:view.preview.getBoundingClientRect(),moved:false};markActiveKey()}
   const gesture=pointerDrag,r=gesture.bounds;gesture.moved=true;event.dataTransfer.dropEffect='move';view.preview.classList.add('motion-list-drop-target');previewMovingObject(gesture,{x:rounded(Math.max(0,Math.min(100,(event.clientX-r.left)/r.width*100))),y:rounded(Math.max(0,Math.min(100,(event.clientY-r.top)/r.height*100)))});return true;
  }
  function startMove(event){
-  if(!active||unsupported||playback||event.button!==0||event.isPrimary===false||pointerDrag||timeDrag)return;
+  if(!desktop.matches||!active||unsupported||playback||event.button!==0||event.isPrimary===false||pointerDrag||timeDrag)return;
   event.preventDefault();event.stopPropagation();
   // Editing keys use the 0.1-second grid; playback itself uses continuous time.
   setTime(draft.time);
-  const node=event.target.closest('.motion-object'),item=node&&current().find(object=>object.id===node.dataset.motionObjectId);
+  const node=event.target.closest('.motion-object'),item=node&&sequenceObjects(current()).find(object=>object.id===node.dataset.motionObjectId);
   selectObject(item?.id||null);if(item&&!item.locked)revealTimelineObject(item.id);if(!item||item.locked||(!recordingBand&&draft.time<(groupFor(motionFor(picked))?.time??0)))return;
   const bounds=preview.getBoundingClientRect(),before=positionAt(item);
   pointerDrag={pointerId:event.pointerId,item,owner:data,page:current(),time:draft.time,before,position:before,startX:event.clientX,startY:event.clientY,width:bounds.width,height:bounds.height,moved:false};
@@ -1236,16 +1455,19 @@
  const playlistCollapsed=new WeakMap();
  const groupKey=id=>'group:'+id;
  function groupMembers(id){if(!id)return [];return (data.pageSequenceIds||[]).filter((_,i)=>data.pageGroupIds?.[i]===id)}
+ const sequencePhaseSupported=id=>{const i=data.pageSequenceIds?.indexOf(id);return i>=0&&data.pageBoardShapes[i]!=='image4'};
+ const sequenceGroupMembers=id=>groupMembers(id).filter(sequencePhaseSupported);
+ const visiblePlaylistEntries=()=>playlistEntries().filter(key=>key.startsWith('group:')?sequenceGroupMembers(key.slice(6)).length:sequencePhaseSupported(key));
  function playlistEntries(values=data.sequencePlaylist){
   const phases=new Set(data.pageSequenceIds||[]),groups=new Map((data.phaseGroups||[]).map(group=>[groupKey(group.id),group])),raw=[...new Set((Array.isArray(values)?values:[]).filter(key=>phases.has(key)||groups.has(key)))],covered=new Set(raw.flatMap(key=>groups.has(key)?groupMembers(groups.get(key).id):[]));
   return raw.filter(key=>groups.has(key)||!covered.has(key));
  }
- function playlistIds(){return playlistEntries().flatMap(key=>key.startsWith('group:')?groupMembers(key.slice(6)):[key])}
+ function playlistIds(){return visiblePlaylistEntries().flatMap(key=>key.startsWith('group:')?sequenceGroupMembers(key.slice(6)):[key])}
  function playlistCurrentGroup(){return playlistEntries().find(key=>key.startsWith('group:')&&groupMembers(key.slice(6)).includes(data.pageSequenceIds?.[data.page]))||null}
  function playlistSelected(){return !data.activePhaseGroup&&playlistIds().includes(data.pageSequenceIds?.[data.page])}
  function playlistHistory(){let state=playlistHistories.get(data);if(!state){state={undo:[],redo:[]};playlistHistories.set(data,state)}return state}
  function playlistSnapshot(){return {entries:playlistEntries(),phaseId:data.pageSequenceIds?.[data.page],scope:view.scope.value,scroll:playlistView.list.scrollTop}}
- function playlistCanHistory(forward){return active&&!pointerDrag&&!timeDrag&&!playlistDrag&&!timelineResize&&(forward?playlistHistory().redo:playlistHistory().undo).length>0}
+ function playlistCanHistory(forward){return desktop.matches&&active&&!pointerDrag&&!timeDrag&&!playlistDrag&&!timelineResize&&(forward?playlistHistory().redo:playlistHistory().undo).length>0}
  function applyPlaylistHistory(forward){
   if(!playlistCanHistory(forward))return;pausePlayback();closeSequenceMenu();closePlaylistMenu();
   const state=playlistHistory(),from=forward?state.redo:state.undo,to=forward?state.undo:state.redo,current=playlistSnapshot();let restored;
@@ -1255,19 +1477,20 @@
   if(phaseId){data.page=data.pageSequenceIds.indexOf(phaseId);data.activePhaseGroup=null}view.scope.value=restored.scope;owner=page=null;refresh();playlistView.list.scrollTop=restored.scroll;
   document.dispatchEvent(new Event('sequence-playlist-changed'));updateHistoryButtons();notify(forward?'プレイリストの操作をやり直しました':'プレイリストの操作を元に戻しました');
  }
- function motionHistory(forward){if(historyTarget==='playlist')applyPlaylistHistory(forward);else sequenceHistoryAction(forward)}
+ function motionHistory(forward){if(!desktop.matches)return;if(historyTarget==='playlist')applyPlaylistHistory(forward);else sequenceHistoryAction(forward)}
  function setHistoryTarget(target){if(historyTarget===target)return;historyTarget=target;updateHistoryButtons()}
- function transferPlaylistHistory(previous,next){const state=playlistHistories.get(previous);if(state)playlistHistories.set(next,state)}
+ function transferPlaylistHistory(previous,next){const state=playlistHistories.get(previous);if(state)playlistHistories.set(next,state);const edits=crossPhaseHistories.get(previous);if(edits)crossPhaseHistories.set(next,edits)}
  function savePlaylist(ids){invalidatePlaybackRange();if(JSON.stringify(playlistEntries(ids))===JSON.stringify(playlistEntries()))return;const state=playlistHistory();state.undo.push(playlistSnapshot());if(state.undo.length>100)state.undo.shift();state.redo=[];historyTarget='playlist';data.sequencePlaylist=ids;contentBoards[activeContent]=data;scheduleBoardSave(false);renderPlaylist();document.dispatchEvent(new Event('sequence-playlist-changed'));updateHistoryButtons()}
  function syncPlaylistPlayback(){if(!playlistView)return;playlistView.add.disabled=!!playback;for(const action of playlistView.list.querySelectorAll('.page-tab-x,.phase-group-ungroup'))action.disabled=!!playback}
  function closePlaylistMenu(){if(playlistView)setMenuOpen(playlistView.menu,false,{trigger:playlistView.add})}
  function choosePlaylistPhase(id){rememberGroupView();groupEditor=null;groupContext=null;const index=data.pageSequenceIds.indexOf(id);if(index<0||!playlistIds().includes(id))return;closePlaylistMenu();selectPhase(index)}
  function choosePlaylistGroup(key){
-  rememberGroupView();const id=key.slice(6),ids=groupMembers(id),first=ids.find(id=>data.pageBoardShapes[data.pageSequenceIds.indexOf(id)]!=='image4')||ids[0];if(!first){notify('このグループにはフェーズがありません。');return}
+  rememberGroupView();const id=key.slice(6),first=sequenceGroupMembers(id)[0];if(!first){notify('このグループにはシーケンス対象のフェーズがありません。');return}
   groupEditor={id,board:data,editPhaseId:null};data.activePhaseGroup=null;buildGroupContext();const saved=groupViews.get(groupRecordKey(id)),phaseId=groupContext.spans.some(span=>span.id===saved?.phaseId)?saved.phaseId:first;groupEditor.editPhaseId=phaseId;view.scope.value='group';rememberViewSetting('motionPlaybackScope','group');closePlaylistMenu();groupSwitch=true;try{selectPhase(data.pageSequenceIds.indexOf(phaseId));owner=page=null;refresh()}finally{groupSwitch=false}if(saved)restoreEditorView(saved);syncPlaybackPosition();
  }
- function removePlaylistPhase(key){if(playback||pointerDrag||timeDrag)return;const entries=playlistEntries(),at=entries.indexOf(key);if(at<0)return;entries.splice(at,1);savePlaylist(entries);if(!playlistSelected()&&playlistIds().length)choosePlaylistPhase(playlistIds()[0]);else{owner=page=null;refresh()}}
+ function removePlaylistPhase(key){if(!desktop.matches||playback||pointerDrag||timeDrag)return;const entries=playlistEntries(),at=entries.indexOf(key);if(at<0)return;entries.splice(at,1);savePlaylist(entries);if(!playlistSelected()&&playlistIds().length)choosePlaylistPhase(playlistIds()[0]);else{owner=page=null;refresh()}}
  function bindPlaylistReorder(row,key){
+  if(!desktop.matches){row.draggable=false;return}
   const list=playlistView.list;row.draggable=true;
   row.ondragstart=event=>{if(playback||pointerDrag||timeDrag||event.target.closest('button:not(.phase-group-drag)')){event.preventDefault();return}playlistDrag={board:data,id:key};event.dataTransfer.setData(playlistType,key);event.dataTransfer.effectAllowed='move';row.classList.add('dragging')};
   row.ondragend=()=>{playlistDrag=null;row.classList.remove('dragging');for(const node of list.children)clearListDropState(node)};
@@ -1280,21 +1503,21 @@
   if(!playlistView||!active)return;
   const entries=playlistEntries();if(JSON.stringify(data.sequencePlaylist||[])!==JSON.stringify(entries)){data.sequencePlaylist=entries;contentBoards[activeContent]=data;scheduleBoardSave(false)}
   if(!playlistCollapsed.has(data))playlistCollapsed.set(data,new Set());const collapsed=playlistCollapsed.get(data);
-  const signature=JSON.stringify([entries.map(key=>key.startsWith('group:')?[key,data.phaseGroups.find(group=>group.id===key.slice(6))?.name,collapsed.has(key),groupMembers(key.slice(6)).map(id=>{const i=data.pageSequenceIds.indexOf(id);return [id,data.pageNames[i],data.pageBoardShapes[i]]})]:[key,data.pageNames[data.pageSequenceIds.indexOf(key)]]),data.page,data.activePhaseGroup,groupEditor?.id]);
+  const visibleEntries=visiblePlaylistEntries(),signature=JSON.stringify([visibleEntries.map(key=>key.startsWith('group:')?[key,data.phaseGroups.find(group=>group.id===key.slice(6))?.name,collapsed.has(key),sequenceGroupMembers(key.slice(6)).map(id=>{const i=data.pageSequenceIds.indexOf(id);return [id,data.pageNames[i],data.pageBoardShapes[i]]})]:[key,data.pageNames[data.pageSequenceIds.indexOf(key)]]),data.page,data.activePhaseGroup,groupEditor?.id]);
   if(playlistOwner===data&&playlistSignature===signature)return;
   if(playlistOwner!==data){closePlaylistMenu();historyTarget='sequence'}playlistOwner=data;playlistSignature=signature;
   const list=playlistView.list,scroll=list.scrollTop,fragment=document.createDocumentFragment();let number=0;
-  function phaseRow(id,parent){const i=data.pageSequenceIds.indexOf(id),selected=!groupEditor&&i===data.page&&!data.activePhaseGroup,tiled=data.pageBoardShapes[i]==='image4';
-   const {row,action}=createListItemView({model:{name:(data.pageNames[i]||'フェーズ'+(i+1))+(tiled?'（2×2・対象外）':''),number:++number,active:selected,selected},select:()=>choosePlaylistPhase(id),action:parent?undefined:()=>removePlaylistPhase(id)});
-   row.dataset.phaseId=id;row.title=tiled?'2×2はシーケンス編集・再生の対象外です。':parent?'クリックしてシーケンスを編集。所属と順番はレイアウト側で変更します。':'クリックしてシーケンスを編集。ドラッグで再生順を変更';
-   if(parent){row.classList.add('group-member');row.dataset.playlistGroup=parent;row.hidden=collapsed.has(parent);action.remove();row.draggable=false}else{action.title='プレイリストから外す（フェーズとタイムラインは残します）';action.setAttribute('aria-label',action.title);bindPlaylistReorder(row,id)}return row;
+  function phaseRow(id,parent){const i=data.pageSequenceIds.indexOf(id),selected=!groupEditor&&i===data.page&&!data.activePhaseGroup;
+   const {row,action}=createListItemView({model:{name:data.pageNames[i]||'フェーズ'+(i+1),number:++number,active:selected,selected},select:()=>choosePlaylistPhase(id),action:parent?undefined:()=>removePlaylistPhase(id)});
+   row.dataset.phaseId=id;row.title=parent?'クリックしてシーケンスを編集。所属と順番はレイアウト側で変更します。':'クリックしてシーケンスを編集。ドラッグで再生順を変更';
+   if(parent){row.classList.add('group-member');row.dataset.playlistGroup=parent;row.hidden=collapsed.has(parent);action.remove();row.draggable=false}else{action.title='プレイリストから外す（フェーズとタイムラインは残します）';action.setAttribute('aria-label',action.title);bindPlaylistReorder(row,id)}if(!desktop.matches){action.remove();row.title='タップしてシーケンスを再生';row.draggable=false}return row;
   }
-  for(const key of entries){if(!key.startsWith('group:')){fragment.append(phaseRow(key));continue}
-   const group=data.phaseGroups.find(group=>group.id===key.slice(6)),members=groupMembers(group.id),isCollapsed=collapsed.has(key);
+  for(const key of visibleEntries){if(!key.startsWith('group:')){fragment.append(phaseRow(key));continue}
+   const group=data.phaseGroups.find(group=>group.id===key.slice(6)),members=sequenceGroupMembers(group.id),isCollapsed=collapsed.has(key);
    const {row,grip,remove}=createListGroupView({name:group.name,active:groupEditor?.id===group.id,collapsed:isCollapsed,onToggle:()=>{if(collapsed.has(key))collapsed.delete(key);else collapsed.add(key);renderPlaylist()},onSelect:()=>choosePlaylistGroup(key),onUngroup:()=>removePlaylistPhase(key),ungroupTitle:'プレイリストから外す（元のグループとフェーズは残します）',ungroupLabel:group.name+'をプレイリストから外す'});
-   row.dataset.playlistEntry=key;row.classList.toggle('group-expanded',!isCollapsed&&members.length>0);row.classList.toggle('contains-active-phase',members.includes(data.pageSequenceIds[data.page])&&!data.activePhaseGroup);row.tabIndex=0;row.setAttribute('role','button');row.addEventListener('keydown',event=>{if(event.target===row&&['Enter',' '].includes(event.key)){event.preventDefault();choosePlaylistGroup(key)}});bindPlaylistReorder(row,key);grip.draggable=true;remove.disabled=!!playback;fragment.append(row,...members.map(id=>phaseRow(id,key)));
+   row.dataset.playlistEntry=key;row.classList.toggle('group-expanded',!isCollapsed&&members.length>0);row.classList.toggle('contains-active-phase',members.includes(data.pageSequenceIds[data.page])&&!data.activePhaseGroup);row.tabIndex=0;row.setAttribute('role','button');row.addEventListener('keydown',event=>{if(event.target===row&&['Enter',' '].includes(event.key)){event.preventDefault();choosePlaylistGroup(key)}});bindPlaylistReorder(row,key);grip.draggable=desktop.matches;remove.hidden=!desktop.matches;remove.disabled=!!playback;fragment.append(row,...members.map(id=>phaseRow(id,key)));
   }
-  list.replaceChildren(fragment);list.scrollTop=scroll;playlistView.hint.hidden=entries.length>0;syncPlaylistPlayback();
+  list.replaceChildren(fragment);list.scrollTop=scroll;playlistView.hint.hidden=visibleEntries.length>0;syncPlaylistPlayback();
   requestAnimationFrame(()=>{if(!active||playlistOwner!==data)return;const sample=list.querySelector('.page-tab:not([hidden])'),heading=list.querySelector('.phase-group-heading');if(sample&&heading){const style=getComputedStyle(heading);list.style.setProperty('--group-name-offset',Math.max(0,sample.querySelector('.page-tab-name').getBoundingClientRect().left-sample.getBoundingClientRect().left-parseFloat(style.paddingLeft)-parseFloat(style.borderLeftWidth))+'px')}for(const header of list.querySelectorAll('.phase-group-heading.group-expanded')){const members=[...list.querySelectorAll('.group-member')].filter(row=>row.dataset.playlistGroup===header.dataset.playlistEntry),last=members.at(-1);if(last){header.style.setProperty('--group-header-height',header.offsetHeight+'px');header.style.setProperty('--group-frame-height',(last.getBoundingClientRect().bottom-header.getBoundingClientRect().top)+'px')}}});
  }
  function installPlaylist(){
@@ -1303,17 +1526,25 @@
   const hint=document.createElement('p');hint.className='hint sequence-playlist-hint';hint.textContent='＋からフェーズまたはグループを追加してください。';section.querySelector('.page-list-box').prepend(hint);
   const add=section.querySelector('#addPlaylistPhase');const menu=document.createElement('div');menu.id='sequencePlaylistAddMenu';menu.className='object-context-menu sequence-playlist-add-menu';menu.setAttribute('role','menu');menu.hidden=true;add.setAttribute('aria-haspopup','menu');add.setAttribute('aria-controls',menu.id);add.setAttribute('aria-expanded','false');document.body.append(menu);document.getElementById('contentPanel').append(section);window.Bolxiv.workspaceBackground?.refreshScopes(section);
   playlistView={section,add,menu,list:list,hint:section.querySelector('.sequence-playlist-hint')};
-  add.onclick=()=>{if(!menu.hidden){closePlaylistMenu();return}const board=data,ids=new Set(playlistIds()),entries=new Set(playlistEntries());menu.replaceChildren();
-   for(const group of data.phaseGroups||[]){const key=groupKey(group.id),members=groupMembers(group.id),included=entries.has(key),overlap=members.some(id=>ids.has(id));menu.append(createMenuAction({label:group.name+'（グループ）'+(included?'（追加済み）':overlap?'（配下のフェーズが追加済み）':''),disabled:included||overlap,onInvoke:()=>{if(data!==board)return;savePlaylist([...playlistEntries(),key]);choosePlaylistGroup(key)}}))}
-   data.pages.forEach((_,i)=>{const id=data.pageSequenceIds[i],tiled=data.pageBoardShapes[i]==='image4',included=ids.has(id);menu.append(createMenuAction({label:String(i+1).padStart(2,'0')+' '+data.pageNames[i]+(included?'（追加済み）':tiled?'（2×2は対象外）':''),disabled:included||tiled,onInvoke:()=>{if(data!==board)return;savePlaylist([...playlistEntries(),id]);choosePlaylistPhase(id)}}))});addPhoneMenuClose(menu,closePlaylistMenu);setMenuOpen(menu,true,{trigger:add});const rect=add.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-8))+'px'};
+  add.onclick=()=>{if(!desktop.matches)return;if(!menu.hidden){closePlaylistMenu();return}const board=data,ids=new Set(playlistIds()),entries=new Set(playlistEntries());menu.replaceChildren();
+   for(const group of data.phaseGroups||[]){const members=sequenceGroupMembers(group.id);if(!members.length)continue;const key=groupKey(group.id),included=entries.has(key),overlap=members.some(id=>ids.has(id));menu.append(createMenuAction({label:group.name+'（グループ）'+(included?'（追加済み）':overlap?'（配下のフェーズが追加済み）':''),disabled:included||overlap,onInvoke:()=>{if(data!==board)return;savePlaylist([...playlistEntries(),key]);choosePlaylistGroup(key)}}))}
+   data.pages.forEach((_,i)=>{const id=data.pageSequenceIds[i];if(!sequencePhaseSupported(id))return;const included=ids.has(id);menu.append(createMenuAction({label:String(i+1).padStart(2,'0')+' '+data.pageNames[i]+(included?'（追加済み）':''),disabled:included,onInvoke:()=>{if(data!==board)return;savePlaylist([...playlistEntries(),id]);choosePlaylistPhase(id)}}))});addPhoneMenuClose(menu,closePlaylistMenu);setMenuOpen(menu,true,{trigger:add});const rect=add.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-8))+'px'};
   add.onkeydown=event=>{if(event.key==='ArrowDown'){event.preventDefault();if(menu.hidden)add.click();menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true})}};
   bindMenuOutsideDismiss({menu,inside:[add],closeOnScroll:'user',onDismiss:closePlaylistMenu});
  }
- const modeAvailable=()=>storageReady&&!storageFailure&&desktop.matches&&!boardReadOnly&&!phaseComparisonActive()&&!Bolxiv.phaseMasters?.active&&!Bolxiv.pngPreview?.active;
+ const modeAvailable=()=>storageReady&&!storageFailure&&!boardReadOnly&&!phaseComparisonActive()&&!Bolxiv.phaseMasters?.active&&!Bolxiv.pngPreview?.active;
  const targetSupported=()=>playlistSelected()&&activeBoardShape()!=='image4';
  const available=()=>modeAvailable()&&targetSupported();
+ function placeSequenceEntry(){
+  if(!view)return;const clear=view.clearButton,toolbar=view.button.parentElement;
+  toolbar.insertBefore(view.button,clear);toolbar.insertBefore(view.separator,clear);
+  view.root.setAttribute('aria-label',desktop.matches?'シーケンス編集':'シーケンス再生');
+  view.root.querySelector('.motion-bottom').inert=!desktop.matches;view.root.querySelector('.motion-properties').inert=!desktop.matches;
+  playlistView.addHome??=playlistView.add.parentElement;if(desktop.matches){if(playlistView.add.parentElement!==playlistView.addHome)playlistView.addHome.append(playlistView.add)}else playlistView.add.remove();
+  playlistView.hint.textContent=desktop.matches?'＋からフェーズまたはグループを追加してください。':'PCでプレイリストにフェーズまたはグループを追加してください。';
+ }
  function scheduleRefresh(){
-  if(!view||!desktop.matches||queued)return;
+  if(!view||queued)return;
   queued=true;queueMicrotask(()=>{queued=false;refresh()});
  }
  function lock(node){if(node&&!locks.has(node)){locks.set(node,node.inert);node.inert=true}}
@@ -1352,6 +1583,8 @@
   restoreEditorView(state);historyTarget=state.historyTarget||'sequence';updateHistoryButtons();
  }
  function leave(){
+  timeRange=null;if(view)paintTimeRange();
+  clipNameEdit?.finish(false);
   view?.clearConfirmation?.close();closePlaylistMenu();closeSpeedMenu();closePhaseJump();
   cancelCoordinatePreview();
   closeSequenceMenu();if(!active)return;
@@ -1396,30 +1629,32 @@
   selectObject(next.has(id)?id:[...next].at(-1)||null,{objectIds:next});if(!groupIds&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey)revealObjectClip(picked);
  }
  function selectObject(id,{preserveKeys=false,preserveClips=false,objectIds=null}={}){
-  clearReferenceSelection();view.empty.textContent='タイムラインからクリップまたはオブジェクトを選択してください。';cancelCoordinatePreview();selectedObjects.clear();for(const value of objectIds||[id])if(value!==castRowId&&rows.has(value)&&(!groupContext||current().some(item=>item.id===value)))selectedObjects.add(value);if(!objectIds)objectAnchor=id;
+  if(!desktop.matches){selectedObjects.clear();selectedClips.clear();clearKeySelection();objectAnchor=null;selectedBand=null;pickedItem=null;picked=null;activeKey=null;return}
+  clearReferenceSelection();view.empty.textContent='タイムラインからクリップまたはオブジェクトを選択してください。';cancelCoordinatePreview();selectedObjects.clear();for(const value of objectIds||[id])if(value!==castRowId&&rows.has(value)&&(!groupContext||sequenceObjects(current()).some(item=>item.id===value)))selectedObjects.add(value);if(!objectIds)objectAnchor=id;
   if(!preserveClips){selectedClips.clear();updateClipSelection()}
   if(!preserveKeys)clearKeySelection();
 
   selectedBand=null;view.bandFields.hidden=true;
-  const item=unsupported?null:current().find(object=>object.id===id&&!object.locked&&sequenceTarget(object));pickedItem=item||null;picked=item?.id||(!unsupported&&id===castRowId?castRowId:null);id=picked;
+  const item=unsupported?null:sequenceObjects(current()).find(object=>object.id===id&&!object.locked&&sequenceTarget(object));pickedItem=item||null;picked=item?.id||(!unsupported&&id===castRowId?castRowId:null);id=picked;
   for(const row of [...view.rows.querySelectorAll('.motion-track-row'),...view.castRows.children]){const label=row.querySelector('button'),selected=(groupContext?.units.find(unit=>unit.row===row)?.refs.some(ref=>ref.span.index===data.page&&selectedObjects.has(ref.item.id))||selectedObjects.has(row.dataset.id))||picked===castRowId&&row.dataset.id===castRowId;label?.setAttribute('aria-pressed',String(selected));label?.classList.toggle('selected',selected);row.classList.toggle('selected',selected)}
   view.empty.hidden=!!item;view.fields.hidden=!item;
   for(const [objectId,node]of objects)node.classList.toggle('motion-object-selected',selectedObjects.has(objectId));
   paintSelectedGhosts();
-  if(item){const recorded=recordingClipAt(id,draft.time),motion=recorded?ensureMotion(id,recorded):motionFor(id);if(motion)draft.activeMotions.set(id,motion.id);recordingBand=motion?.startId||null;view.name.textContent=objectTitle(item);showPosition(positionAt(item));updateAppearanceControls()}
+  if(item){const recorded=recordingClipAt(id,draft.time),motion=recorded?ensureMotion(id,recorded):motionFor(id);if(motion)draft.activeMotions.set(id,motion.id);recordingBand=motion?.startId||null;showPosition(positionAt(item));updateAppearanceControls()}
   updateClipSelection();markActiveKey();
  }
  function snapshot(){
   if(groupContext&&restoreGroupPreview())return;
   // Live preview shares canvas CSS; only exports need computed styles on every descendant.
-  const fixedIds=new Set(current().filter(item=>item.locked).map(item=>item.id));let copy;
-  if(unsupported&&data.activePhaseGroup){copy=document.createElement('div');copy.className='phase-group-overview';Bolxiv.drawGroupPreview(copy,data.phaseGroups.find(group=>group.id===data.activePhaseGroup)?.name||'フェーズグループ')}else if(!unsupported&&current().some(item=>item.visible===false)){
+  const fixedIds=new Set(sequenceObjects(current()).filter(item=>item.locked).map(item=>item.id));let copy;
+  if(unsupported&&data.activePhaseGroup){copy=document.createElement('div');copy.className='phase-group-overview';Bolxiv.drawGroupPreview(copy,data.phaseGroups.find(group=>group.id===data.activePhaseGroup)?.name||'フェーズグループ')}else if(!unsupported&&sequenceObjects(current()).some(item=>item.visible===false)){
    // Build only missing sequence visuals with the shared object builder. Never
    // copy the whole content or rerender the live canvas to reveal hidden items.
    const temporary=[];
    try{current().forEach((item,index)=>{if(item.visible!==false||!sequenceTarget(item))return;const node=createCanvasObjectVisual(item,index,[]);temporary.push(node);layer.append(node);updateObjectTileClip(item,node)});copy=cloneMotionStage()}
    finally{for(const node of temporary)node.remove()}
   }else copy=cloneMotionStage();
+  if(!unsupported){const unified=sequenceObjects(current()).filter(item=>item.sequenceUnifiedMembers),memberIds=new Set(unified.flatMap(item=>item.sequenceUnifiedMembers.map(o=>o.id)));for(const node of copy.querySelectorAll('.obj'))if(memberIds.has(node.dataset.id))node.remove();const target=copy.querySelector('#objects');prepareSequenceGroupVisuals(unified.filter(sequenceTarget));for(const item of unified){if(!sequenceTarget(item))continue;const node=createCanvasObjectVisual(item,0,[]);node.dataset.motionOpacity='1';node.dataset.motionDisplay='block';target.append(node)}}
   Object.assign(copy.style,{position:'relative',inset:'auto',margin:'0',width:'640px',height:'640px',transform:'none',zoom:'1',display:'block',opacity:'1'});
   // SVG definitions need local references; no duplicate IDs or editable canvas nodes are retained.
   const ids=new Map();for(const node of [copy,...copy.querySelectorAll('[id]')])if(node.id){ids.set(node.id,'motion-preview-'+node.id);node.id=ids.get(node.id)}
@@ -1435,8 +1670,10 @@
    if(node.classList.contains('obj')){node.classList.remove('obj');node.classList.add('motion-object');node.dataset.motionObjectId=node.dataset.id;node.dataset.motionOpacityStyle=node.style.opacity;node.dataset.motionTransform=node.style.transform||'translate(-50%,-50%)';node.dataset.motionDisplay=node.dataset.motionDisplay||node.style.display||'block';node.removeAttribute('data-id');objects.set(node.dataset.motionObjectId,node);if(fixedIds.has(node.dataset.motionObjectId))node.classList.add('motion-object-fixed')}
    if(node instanceof HTMLImageElement)node.draggable=false;
   }
-  view.connectionLookup=new Map(current().map(item=>[item.id,item]));view.connectedFollowers=current().filter(item=>supportsCenterFollow(item)&&item.followTargetId&&objects.has(item.id));view.connectedLines=current().filter(item=>item.type==='segment'&&item.lineConnections&&objects.has(item.id));
-  copy.inert=unsupported;view.preview.replaceChildren(copy);view.preview.inert=unsupported;preview=copy;installCastPreview();fit();rememberGroupPreview();
+  view.connectionLookup=new Map(sequenceObjects(current()).map(item=>[item.id,item]));view.connectedFollowers=sequenceObjects(current()).filter(item=>supportsCenterFollow(item)&&item.followTargetId&&objects.has(item.id));view.connectedLines=sequenceObjects(current()).filter(item=>item.type==='segment'&&item.lineConnections&&objects.has(item.id));
+  copy.inert=unsupported;view.preview.replaceChildren(copy);view.preview.inert=unsupported||!desktop.matches;preview=copy;
+  copy.dataset.motionPositionWidth=String(copy.clientWidth);copy.dataset.motionPositionHeight=String(copy.clientHeight);
+  installCastPreview();fit();rememberGroupPreview();
  }
  function cloneMotionStage(){
   const copy=stage.cloneNode(true),style=getComputedStyle(stage);
@@ -1448,14 +1685,14 @@
   copy.querySelectorAll('#objectControls,.selection-marquee,.guide-selection-controls,.guide-editor-overlay').forEach(node=>node.remove());
   copy.querySelector('#objects')?.classList.add('motion-objects');
   const sources=new Map([...layer.children].map(node=>[node.dataset.id,node]));
-  const excluded=new Set(current().filter(item=>item.sequenceExcluded===true||!unsupported&&!sequenceObject(item)).map(item=>item.id));
+  const excluded=new Set(sequenceObjects(current()).filter(item=>item.sequenceExcluded===true||!unsupported&&!sequenceObject(item)).map(item=>item.id));
   for(const node of copy.querySelectorAll('.obj'))if(excluded.has(node.dataset.id))node.remove();
   for(const node of copy.querySelectorAll('.obj')){const source=sources.get(node.dataset.id);if(source){const style=getComputedStyle(source);node.dataset.motionDisplay=style.display;node.dataset.motionOpacity=style.opacity}}
   for(const node of copy.querySelectorAll('.selected,.selected-many,.has-selection-controls,.group-member-selected'))node.classList.remove('selected','selected-many','has-selection-controls','group-member-selected');
   return copy;
  }
  function sizeTimeline(){
-  if(!active||!view)return;
+  if(!active||!view||!desktop.matches)return;
   const style=getComputedStyle(view.root),inner=view.root.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom),max=Math.max(120,inner-160-2*parseFloat(style.rowGap)-view.resize.offsetHeight),min=120;
   const standard=view.root.querySelector('.motion-timeline-title').offsetHeight+252+2+view.root.querySelector('.motion-horizontal-scroll').offsetHeight;
   const height=Math.round(Math.max(min,Math.min(max,preferredTimelineHeight??standard)));
@@ -1473,7 +1710,8 @@
  }
  function fit(){
   if(!active)return;
-  const scroller=view.rows.querySelector('.motion-row-section:not([hidden])')||view.root.querySelector('.motion-timeline-scroll'),horizontal=view.root.querySelector('.motion-horizontal-scroll'),gutter=horizontal.offsetHeight+'px';
+  paintTimeRange();
+  if(desktop.matches){const scroller=view.rows.querySelector('.motion-row-section:not([hidden])')||view.root.querySelector('.motion-timeline-scroll'),horizontal=view.root.querySelector('.motion-horizontal-scroll'),gutter=horizontal.offsetHeight+'px';
   if(view.root.style.getPropertyValue('--motion-scrollbar-height')!==gutter)view.root.style.setProperty('--motion-scrollbar-height',gutter);
   sizeTimeline();
   const verticalGutter=(scroller.offsetWidth-scroller.clientWidth)+'px';
@@ -1482,11 +1720,13 @@
   const visibleTimeWidth=Math.max(1,scroller.clientWidth-162)+'px';
   if(view.root.style.getPropertyValue('--motion-visible-time-width')!==visibleTimeWidth)view.root.style.setProperty('--motion-visible-time-width',visibleTimeWidth);
   syncTimelineExtent();
+  }
   if(!preview)return;
   const scale=Math.max(.05,Math.min((view.viewport.clientWidth-24)/640,(view.viewport.clientHeight-24)/640,1));view.previewScale=scale;
   view.preview.style.width=view.preview.style.height=640*scale+'px';preview.style.transformOrigin='0 0';preview.style.transform='scale('+scale+')';
  }
  function appendTimelineRow(id,title,item=null){
+  if(!desktop.matches)return;
   const row=document.createElement('div');row.className='motion-track-row';row.dataset.id=id;
    const button=document.createElement('button');button.type='button';button.className='motion-track-label';configureListRow(button);const icon=document.createElement(item?'img':'span');icon.className='motion-object-icon'+(item?'':' motion-cast-icon');if(item){icon.draggable=false;icon.src=layerObjectIcon(item);icon.alt=''}else icon.setAttribute('aria-hidden','true');const label=document.createElement('span');label.textContent=title;button.append(icon,label);button.title=label.textContent;button.setAttribute('aria-pressed','false');
    if(item)bindRowReorder(button,id);
@@ -1494,27 +1734,27 @@
  }
  function refresh(){
   if(active){lockContentEdits();renderPlaylist()}
-  const enabled=modeAvailable();view.button.hidden=!desktop.matches;view.separator.hidden=!desktop.matches;view.button.disabled=!enabled;if(storageFailure)view.button.title='シーケンスの保存先を読み込めません。再読み込みしてください';
+  const enabled=modeAvailable();view.button.hidden=false;view.separator.hidden=false;view.button.disabled=!enabled;if(storageFailure)view.button.title='シーケンスの保存先を読み込めません。再読み込みしてください';
   if(!enabled){leave();return}
   if(!active)return;
   if(groupEditor&&(groupEditor.board!==data||!playlistEntries().includes(groupKey(groupEditor.id))))groupEditor=null;const nextGroup=groupEditor?groupKey(groupEditor.id):data.activePhaseGroup||null,nextUnsupported=!targetSupported();
   if(owner===data&&page===current()&&ownerGroup===nextGroup&&unsupported===nextUnsupported){if(preview){preview.classList.toggle('grid-hidden',!gridVisible);const step=stage.style.getPropertyValue('--grid-step');if(preview.style.getPropertyValue('--grid-step')!==step)preview.style.setProperty('--grid-step',step)}return;}
   invalidatePlaybackRange();buildGroupContext();if(!groupContext)groupLayoutDirty=false;const nextPhaseId=playlistSelected()?data.pageSequenceIds?.[data.page]:null,phaseChanged=mountedPhaseId!==nextPhaseId;viewRestoreToken++;
   clearReferenceSelection();view.clearConfirmation.close();closePhaseJump();closeSequenceMenu();pausePlayback();finishScrub(null,true);finishMove(null,true);if(phaseChanged&&!groupSwitch)rememberEditorView();mountedPhaseId=nextPhaseId;clearKeySelection();selectedObjects.clear();objectAnchor=null;selectedClips.clear();recordingBand=selectedBand=null;view.root.style.removeProperty('--motion-cursor-color');owner=data;page=current();ownerGroup=nextGroup;unsupported=nextUnsupported;picked=null;activeKey=null;pickedItem=null;rows.clear();objects.clear();
-  view.play.disabled=view.rewind.disabled=unsupported;view.scale.inert=unsupported;view.scale.setAttribute('aria-disabled',String(unsupported));view.root.querySelector('.motion-playhead-line-viewport').inert=unsupported;view.clearButton.disabled=unsupported;
+  view.play.disabled=view.rewind.disabled=unsupported;view.scale.inert=unsupported;view.scale.setAttribute('aria-disabled',String(unsupported));view.root.querySelector('.motion-playhead-line-viewport').inert=unsupported;view.clearButton.disabled=unsupported||!desktop.matches;
   if(unsupported){timelineDurationMs=10000;syncTimelineExtent();draft={time:0,bases:new Map(),tracks:new Map(),starts:[],motions:new Map(),activeMotions:new Map()};view.rows.replaceChildren();view.castRows.replaceChildren();renderGroupBoundaries();reportStartError();renderStarts();selectObject(null);if(playlistSelected())snapshot();else{view.preview.replaceChildren();preview=null}setTime(0,{snap:false});fit();syncTimelineScroll(0);updateHistoryButtons();return}
   const sequenceId=data.pageSequenceIds[data.page];draft=drafts.get(sequenceId);
   if(!draft){try{draft=storedSequences.has(sequenceId)?decodeDraft(storedSequences.get(sequenceId)):{time:0,bases:new Map(),tracks:new Map(),starts:[],motions:new Map(),activeMotions:new Map()};drafts.set(sequenceId,draft)}catch(error){storageFailure=error;leave();view.button.disabled=true;view.button.title=error.message;reportStorageFailure(error);return}}
   timelineDurationMs=groupContext?groupContext.total:timelineExtentForClips();syncTimelineExtent();
   recordingBand=null;view.root.style.removeProperty('--motion-cursor-color');
-  const ids=new Set(current().map(item=>item.id)),missing=new Set();let pruned=false;for(const map of [draft.tracks,draft.bases,draft.motions,draft.activeMotions])for(const id of map.keys())if(!ids.has(id))missing.add(id);for(const clip of draft.starts)if(!castClip(clip)&&clip.objectId&&!ids.has(clip.objectId))missing.add(clip.objectId);archiveRemovedObjects(sequenceId,draft,missing);for(const id of missing){for(const map of [draft.tracks,draft.bases,draft.motions,draft.activeMotions])map.delete(id);pruned=true}
+  const ids=new Set(sequenceObjects(current()).map(item=>item.id)),missing=new Set();let pruned=false;for(const map of [draft.tracks,draft.bases,draft.motions,draft.activeMotions])for(const id of map.keys())if(!ids.has(id))missing.add(id);for(const clip of draft.starts)if(!castClip(clip)&&clip.objectId&&!ids.has(clip.objectId))missing.add(clip.objectId);archiveRemovedObjects(sequenceId,draft,missing);for(const id of missing){for(const map of [draft.tracks,draft.bases,draft.motions,draft.activeMotions])map.delete(id);pruned=true}
   const keptStarts=draft.starts.filter(group=>castClip(group)||!group.objectId||ids.has(group.objectId));if(keptStarts.length!==draft.starts.length){draft.starts=keptStarts;pruned=true}
   normalizeClipGroups();
   const front=layoutRowOrder();
   if(draft.order){const seen=new Set(draft.order.filter(id=>ids.has(id))),next=[...seen,...front.filter(id=>!seen.has(id))];if(next.length!==draft.order.length||next.some((id,i)=>id!==draft.order[i])){draft.order=next;pruned=true}}
   view.rows.replaceChildren();view.castRows.replaceChildren();
   reportStartError();
-  const items=new Map(current().map(item=>[item.id,item])),editable=(draft.order||front).map(id=>items.get(id)).filter(item=>sequenceTarget(item)&&!item.locked);
+  const items=new Map(sequenceObjects(current()).map(item=>[item.id,item])),editable=(draft.order||front).map(id=>items.get(id)).filter(item=>sequenceTarget(item)&&!item.locked);
   for(const item of editable)if(!draft.motions.has(item.id))draft.motions.set(item.id,[]);
   if(groupContext)renderGroupRows();else{appendTimelineRow(castRowId,'キャストバー');
   for(const item of editable){
@@ -1525,6 +1765,7 @@
   if(pruned)sequenceHistories.delete(draft);sequenceHistory();updateHistoryButtons();if(pruned||draft.migrated){draft.migrated=false;persistDraft()}
  }
  function enter({preservePhase=false}={}){
+  resetSequenceObjectViews();
   if(!modeAvailable())return;historyTarget='sequence';
   closeObjectContextMenu();closeColorPopovers();document.dispatchEvent(new Event('menu-context-changing'));
   layoutGridBefore={visible:gridVisible,spacing:gridSpacing};const saved=viewSettings.sequenceGrid;
@@ -1533,19 +1774,19 @@
   document.querySelector('.layout').classList.add('motion-layout-active');
   document.dispatchEvent(new Event('sequence-mode-changed'));
   for(const node of [view.source,document.getElementById('toggleObjectList')])lock(node);
-  for(const node of view.button.parentElement.querySelectorAll('button:not(#motionToggle):not(#gridToggle):not(#clearBtn)')){lock(node);toolbarLocks.set(node,node.getAttribute('aria-disabled'));node.setAttribute('aria-disabled','true');node.classList.add('motion-toolbar-disabled')}
+  for(const node of view.button.parentElement.querySelectorAll('button:not(#motionToggle):not(#gridToggle):not(#clearBtn):not(.phone-content-icon):not(.phone-display-menu-toggle):not(.phone-icon-help-toggle)')){lock(node);toolbarLocks.set(node,node.getAttribute('aria-disabled'));node.setAttribute('aria-disabled','true');node.classList.add('motion-toolbar-disabled')}
   view.clearButtonState={title:view.clearButton.getAttribute('title'),'aria-label':view.clearButton.getAttribute('aria-label')};view.clearButton.title='表示中フェーズのタイムラインをすべて削除';view.clearButton.setAttribute('aria-label',view.clearButton.title);
   owner=page=null;refresh();
  }
  function install(){
-  if(view||!desktop.matches)return;
+  if(view)return;
   const source=document.getElementById('objectLayerPanel'),heading=document.querySelector('.right>.layer-group>.board-title-row'),toolbar=heading.querySelector('.board-display-toolbar'),clear=document.getElementById('clearBtn');
   const button=document.createElement('button');button.id='motionToggle';button.type='button';button.className='board-grid-toggle';button.title='シーケンスに切り替え';button.setAttribute('aria-label','レイアウトとシーケンスを切り替え');button.setAttribute('aria-pressed','false');button.setAttribute('aria-controls','motionWorkspace');
   button.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h2v2H3zM3 10h2v2H3zM8 5h9M8 11h3M12 9l5 4-5 4Z"/></svg>';
   const separator=document.createElement('span');separator.className='board-toolbar-separator motion-entry-separator';separator.setAttribute('aria-hidden','true');toolbar.insertBefore(button,clear);toolbar.insertBefore(separator,clear);
   const buttonLabel=document.createElement('span');buttonLabel.textContent='レイアウト';button.append(buttonLabel);
   const root=document.createElement('section');root.id='motionWorkspace';root.className='motion-workspace';root.hidden=true;root.setAttribute('aria-label','シーケンス編集');
-  root.innerHTML='<div class="motion-canvas-area"><div class="motion-canvas-viewport"><div class="motion-preview"></div></div><div class="motion-navigation-slot"></div><div class="motion-sidebar"><section class="motion-properties motion-card property-control-surface workspace-theme-ui workspace-theme-properties workspace-theme-scroll"><h3>キーフレームプロパティ</h3><div class="motion-properties-body"><p class="hint motion-empty">タイムラインからクリップまたはオブジェクトを選択してください。</p><div class="motion-fields" hidden><strong class="motion-object-name"></strong><label>時刻（秒）<input data-motion-time type="number" min="0" max="300" step="0.1" value="0" disabled title="選択したキーフレームの時刻（複数選択時はまとめて移動）"></label><div class="field coordinate-fields motion-position-fields"></div><label class="motion-visibility">表示<select data-motion-visible>'+appearanceOptionsMarkup()+'</select></label></div><p class="hint">行を選択し、プレイヘッド右の＋で1秒のクリップを追加します。クリップは右クリックメニューまたはDeleteで削除します。</p><p class="hint">位置や表示を変更するとキーフレーム（◆）が作成され、クリップと一緒に移動します。</p><p class="hint">シーケンスはブラウザー内に自動保存します。コンテンツJSONにも保存できます。Google Drive同期は未対応です。</p></div></section></div></div><div class="motion-bottom"><div class="motion-playback"><div class="motion-playback-buttons"><button type="button" class="btn canvas-navigation-action" data-motion-rewind title="先頭へ戻る" aria-label="先頭へ戻る"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h2v14H3zM16 3v14L6 10z"/></svg></button><button type="button" class="btn canvas-navigation-action" data-motion-play title="再生" aria-label="再生" aria-pressed="false">'+playbackButtonMarkup(false)+'</button><button type="button" class="btn canvas-navigation-action" data-motion-speed title="再生速度" aria-label="再生速度" aria-haspopup="menu" aria-controls="motionSpeedMenu" aria-expanded="false">1×</button><select class="property-select-control" data-motion-scope aria-label="再生範囲" title="再生範囲"><option value="phase">このフェーズ</option><option value="playlist">プレイリスト</option><option value="group">このグループ</option></select></div><input data-motion-seek type="range" min="0" max="0" step="100" value="0" aria-label="再生位置" title="ドラッグして再生位置を変更"><output aria-label="再生位置と全体の長さ">0.0 / 0.0 秒</output></div><section class="motion-timeline motion-card"><h3><span class="motion-timeline-caption">タイムライン</span><span class="motion-time-scale" aria-label="タイムルーラー" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0"><span>0秒</span><span>2秒</span><span>4秒</span><span>6秒</span><span>8秒</span><span>10秒</span><span class="motion-playhead" aria-hidden="true" title="ドラッグして再生位置を変更"></span></span></h3><div class="motion-timeline-scroll"><div class="motion-track-rows motion-object-list"></div><p class="hint motion-timeline-hint" hidden></p></div></section></div>';
+  root.innerHTML='<div class="motion-canvas-area"><div class="motion-canvas-viewport"><div class="motion-preview"></div></div><div class="motion-navigation-slot"></div><div class="motion-sidebar"><section class="motion-properties motion-card property-control-surface workspace-theme-ui workspace-theme-properties workspace-theme-scroll"><h3>キーフレームプロパティ</h3><div class="motion-properties-body"><p class="hint motion-empty">タイムラインからクリップまたはオブジェクトを選択してください。</p><div class="motion-fields" hidden><strong class="motion-object-name"><img class="motion-object-icon" alt="" aria-hidden="true" hidden><span></span></strong><label><span class="motion-time-label">時刻（秒）</span><input data-motion-time type="number" min="0" max="300" step="0.1" value="0" disabled title="選択したキーフレームの時刻（複数選択時はまとめて移動）"></label><div class="field coordinate-fields motion-position-fields"></div><label class="motion-visibility">表示<select data-motion-visible>'+appearanceOptionsMarkup()+'</select></label></div><p class="hint">行を選択し、プレイヘッド右の＋で1秒のクリップを追加します。クリップは右クリックメニューまたはDeleteで削除します。</p><p class="hint">位置や表示を変更するとキーフレーム（◆）が作成され、クリップと一緒に移動します。</p><p class="hint">シーケンスはブラウザー内に自動保存します。コンテンツJSONにも保存できます。Google Drive同期は未対応です。</p></div></section></div></div><div class="motion-bottom"><div class="motion-playback"><div class="motion-playback-buttons"><button type="button" class="btn canvas-navigation-action" data-motion-rewind title="先頭へ戻る" aria-label="先頭へ戻る"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h2v14H3zM16 3v14L6 10z"/></svg></button><button type="button" class="btn canvas-navigation-action" data-motion-play title="再生" aria-label="再生" aria-pressed="false">'+playbackButtonMarkup(false)+'</button><button type="button" class="btn canvas-navigation-action" data-motion-speed title="再生速度" aria-label="再生速度" aria-haspopup="menu" aria-controls="motionSpeedMenu" aria-expanded="false">1×</button><select class="property-select-control" data-motion-scope aria-label="再生範囲" title="再生範囲"><option value="phase">このフェーズ</option><option value="playlist">プレイリスト</option><option value="group">このグループ</option></select></div><input data-motion-seek type="range" min="0" max="0" step="100" value="0" aria-label="再生位置" title="ドラッグして再生位置を変更"><output aria-label="再生位置と全体の長さ">0.0 / 0.0 秒</output></div><section class="motion-timeline motion-card"><h3><span class="motion-timeline-caption">タイムライン</span><span class="motion-time-scale" aria-label="タイムルーラー" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0"><span>0秒</span><span>2秒</span><span>4秒</span><span>6秒</span><span>8秒</span><span>10秒</span><span class="motion-playhead" aria-hidden="true" title="ドラッグして再生位置を変更"></span></span></h3><div class="motion-timeline-scroll"><div class="motion-track-rows motion-object-list"></div><p class="hint motion-timeline-hint" hidden></p></div></section></div>';
   const resize=document.createElement('div');resize.className='pane-height-resize motion-timeline-resize';resize.tabIndex=0;resize.setAttribute('role','separator');resize.setAttribute('aria-orientation','horizontal');resize.setAttribute('aria-label','時間軸とキャンバスの高さ調整');resize.title='ドラッグまたは上下キーで高さ調整';root.querySelector('.motion-bottom').before(resize);
   const timeline=root.querySelector('.motion-timeline'),timelineScroll=timeline.querySelector('.motion-timeline-scroll');timeline.append(timeline.querySelector('.motion-timeline-hint'));
   const timelineTitle=timeline.querySelector('h3');timelineTitle.classList.add('motion-timeline-title');const ruler=timelineTitle.querySelector('.motion-time-scale'),rulerContent=document.createElement('div');rulerContent.className='motion-ruler-content';rulerContent.append(ruler);const timelineHeader=document.createElement('div');timelineHeader.className='motion-timeline-header';timelineHeader.append(rulerContent);timelineTitle.append(timelineHeader);
@@ -1561,7 +1802,7 @@
   const groupLines=document.createElement('div');groupLines.className='motion-phase-lines';const phaseLineViewport=document.createElement('div');phaseLineViewport.className='motion-phase-line-viewport';phaseLineViewport.setAttribute('aria-hidden','true');const phaseLineTrack=document.createElement('div');phaseLineTrack.className='motion-playhead-line-track';phaseLineTrack.append(groupLines);phaseLineViewport.append(phaseLineTrack);timeline.append(phaseLineViewport);const headLine=headLineViewport.querySelector('.motion-playhead-line');headLine.onpointermove=event=>{if(!timeDrag)headLine.style.cursor=keyAtPointer(event)||document.elementsFromPoint(event.clientX,event.clientY).some(node=>node.closest?.('.motion-row-clip'))?'grab':''};headLine.onpointerleave=()=>headLine.style.removeProperty('cursor');
   source.before(root);
   installPlaylist();
-  view={root,source,button,separator,buttonLabel,horizontal,timelineScroll,timelineHeader,castRows,groupLines,propertiesTitle:root.querySelector('.motion-properties h3'),play:root.querySelector('[data-motion-play]'),rewind:root.querySelector('[data-motion-rewind]'),scale:root.querySelector('.motion-time-scale'),elapsed:root.querySelector('.motion-playback output'),timeInput:root.querySelector('[data-motion-time]'),navigationSlot:root.querySelector('.motion-navigation-slot'),preview:root.querySelector('.motion-preview'),viewport:root.querySelector('.motion-canvas-viewport'),rows:root.querySelector('.motion-track-rows'),timelineHint:root.querySelector('.motion-timeline-hint'),empty:root.querySelector('.motion-empty'),fields:root.querySelector('.motion-fields'),name:root.querySelector('.motion-object-name'),visible:root.querySelector('[data-motion-visible]')};
+  view={root,source,button,separator,buttonLabel,horizontal,timelineScroll,timelineHeader,castRows,groupLines,propertiesTitle:root.querySelector('.motion-properties h3'),play:root.querySelector('[data-motion-play]'),rewind:root.querySelector('[data-motion-rewind]'),scale:root.querySelector('.motion-time-scale'),elapsed:root.querySelector('.motion-playback output'),timeInput:root.querySelector('[data-motion-time]'),navigationSlot:root.querySelector('.motion-navigation-slot'),preview:root.querySelector('.motion-preview'),viewport:root.querySelector('.motion-canvas-viewport'),rows:root.querySelector('.motion-track-rows'),timelineHint:root.querySelector('.motion-timeline-hint'),empty:root.querySelector('.motion-empty'),fields:root.querySelector('.motion-fields'),name:root.querySelector('.motion-object-name>span'),nameIcon:root.querySelector('.motion-object-name>img'),timeLabel:root.querySelector('.motion-time-label'),visible:root.querySelector('[data-motion-visible]')};
   // Move the existing control DOM once; references and playback handlers stay shared.
   const {section:playbackPanel,box:playbackBody}=createStaticPanel({id:'sequencePlaybackPanel',title:'プレイコントロール',titleId:'sequencePlaybackTitle',bodyId:'sequencePlaybackBody'});
   playbackPanel.classList.add('sequence-playback-panel','workspace-theme-ui');playbackPanel.hidden=true;playbackPanel.style.setProperty('display','none','important');
@@ -1569,22 +1810,24 @@
   playbackBody.append(root.querySelector('.motion-playback'));const sidebar=root.querySelector('.motion-sidebar');root.append(sidebar);sidebar.prepend(playbackPanel);window.Bolxiv.workspaceBackground?.refreshScopes(playbackPanel);playlistView.playbackPanel=playbackPanel;
   for(const axis of ['x','y']){const control=createPropertyNumberField({label:axis.toUpperCase()+'座標',rangeId:'motionPosition'+axis.toUpperCase(),numberId:'motionPosition'+axis.toUpperCase()+'Spin',valueId:'motionPosition'+axis.toUpperCase()+'Value',value:0,unit:' px',min:0,max:640,step:1,className:'motion-position-axis',linkLabel:true});view.fields.querySelector('.motion-position-fields').append(control.field);control.number.setAttribute('data-motion-'+axis,'');control.range.setAttribute('data-motion-'+axis+'-range','');view[axis]=control.number;view[axis+'Range']=control.range;view[axis+'Value']=control.value;control.number.disabled=control.range.disabled=true;
    bindPropertyEditSession([control.range],{onInput:input=>previewCoordinate(axis,input),onFinish:finishCoordinatePreview,onCancel:cancelCoordinatePreview,keyboard:true});}
+  const moveRow=document.createElement('label');moveRow.className='property-control-label';moveRow.innerHTML='移動方法<select class="property-select-control" data-motion-move-method><option value="mixed" hidden disabled>混在</option><option value="linear">等速</option><option value="in">加速</option><option value="out">減速</option><option value="in-out">加速・減速</option></select>';view.timeInput.parentElement.after(moveRow);view.moveMethod=moveRow.querySelector('select');view.moveMethod.disabled=true;view.moveMethod.onchange=()=>{const keys=selectedKeyRecords();if(!keys.length||view.moveMethod.disabled)return;sequenceHistory();for(const key of keys){if(view.moveMethod.value==='linear')delete key.frame.moveMethod;else key.frame.moveMethod=view.moveMethod.value}setTime(draft.time,{snap:false});persistDraft()};
   view.clearButton=clear;view.clearConfirmation=createConfirmationView({id:'motionClearTimelineDialog',messageId:'motionClearTimelineMessage',cancelId:'motionClearTimelineCancel',confirmId:'motionClearTimelineConfirm',autofocus:true,captureEscape:true,onConfirm:clearTimeline});
   clear.addEventListener('click',event=>{if(!active)return;event.preventDefault();event.stopImmediatePropagation();requestClearTimeline()},true);
   button.onclick=()=>active?leave():enter();
   Object.assign(view,{startError,startControls:[],startButtons:new Map()});
   const phaseHeader=document.createElement('div');phaseHeader.className='motion-group-phase-header panel-surface-controls';phaseHeader.hidden=true;phaseHeader.innerHTML='<button type="button" class="motion-phase-jump" aria-label="フェーズを選んで移動" title="フェーズを選んで移動" aria-haspopup="menu" aria-controls="motionPhaseJumpMenu" aria-expanded="false"><span class="motion-object-icon" aria-hidden="true"></span><span class="motion-phase-label">フェーズ ▾</span></button><div class="motion-phase-viewport"><div class="motion-phase-strip"></div></div>';timelineTitle.after(phaseHeader);view.groupPhaseHeader=phaseHeader;view.groupBoundaries=phaseHeader.querySelector('.motion-phase-strip');installGroupPhaseJump();
-  const groupNote=document.createElement('p');groupNote.className='motion-group-context hint';groupNote.hidden=true;root.querySelector('.motion-properties-body').prepend(groupNote);view.groupNote=groupNote;
   timelineTitle.oncontextmenu=event=>{if(!groupContext)return;event.preventDefault();openGroupRowMenu(event,null)};
 
   const addSlot=document.createElement('span');addSlot.className='motion-row-add-slot panel-surface-controls';view.addSlot=addSlot;view.bandAddActions=[];
   for(let index=0;index<2;index++)createClipAddButton(index);
-  const bandFields=document.createElement('div');bandFields.className='motion-band-fields';bandFields.hidden=true;bandFields.innerHTML='<label>名前<input type="text" maxlength="80" data-motion-band-name></label><div class="motion-coordinates"><label>開始（秒）<input type="number" min="0" max="300" step="0.1" data-motion-band-start></label><label>終了（秒）<input type="number" min="0" max="300" step="0.1" data-motion-band-end></label></div>';view.fields.after(bandFields);
+  const bandFields=document.createElement('div');bandFields.className='motion-band-fields';bandFields.hidden=true;bandFields.innerHTML='<label>クリップ名<input type="text" maxlength="80" data-motion-band-name></label><div class="motion-coordinates"><label>開始（秒）<input type="number" min="0" max="300" step="0.1" data-motion-band-start></label><label>終了（秒）<input type="number" min="0" max="300" step="0.1" data-motion-band-end></label></div>';view.fields.after(bandFields);
   const groupColorRow=document.createElement('div');groupColorRow.className='motion-group-color';groupColorRow.hidden=true;groupColorRow.innerHTML='<label>グループ色</label><div class="motion-coordinates motion-group-color-controls"><div data-motion-group-color></div><button type="button" class="btn" data-motion-group-color-reset>標準に戻す</button></div>';bandFields.append(groupColorRow);view.groupColorRow=groupColorRow;view.groupColor=groupColorRow.querySelector('[data-motion-group-color]');view.groupColorReset=groupColorRow.querySelector('[data-motion-group-color-reset]');view.groupColorReset.onclick=()=>setClipGroupColor(null);
   Object.assign(view,{bandFields,bandName:bandFields.querySelector('[data-motion-band-name]'),bandStart:bandFields.querySelector('[data-motion-band-start]'),bandEnd:bandFields.querySelector('[data-motion-band-end]')});
   const castPositionRow=document.createElement('label');castPositionRow.className='property-control-label motion-cast-position';castPositionRow.hidden=true;castPositionRow.innerHTML='表示位置<select class="property-select-control" data-motion-cast-position><option value="mixed" disabled hidden>混在</option><option value="top">上</option><option value="middle">中央</option><option value="bottom">下</option></select>';bandFields.append(castPositionRow);view.castPositionRow=castPositionRow;view.castPosition=castPositionRow.querySelector('select');view.castPosition.onchange=changeCastPosition;
-  const appearanceFields=document.createElement('div');appearanceFields.className='motion-appearance';appearanceFields.hidden=true;appearanceFields.innerHTML='<label>所要時間（秒）<input data-motion-appearance-duration type="number"></label>';view.visible.closest('label').after(appearanceFields);
-  Object.assign(view,{appearanceFields,appearanceDuration:appearanceFields.querySelector('input'),appearanceDurationRow:appearanceFields.querySelector('label')});for(const [name,value]of Object.entries({min:appearanceDurationParameter.min,max:appearanceDurationParameter.max,step:appearanceDurationParameter.step,value:appearanceDurationParameter.defaultValue}))view.appearanceDuration[name]=String(value/1000);view.appearanceDuration.onchange=changeVisibility;
+  const appearanceFields=document.createElement('div');appearanceFields.className='motion-appearance';appearanceFields.hidden=true;view.visible.closest('label').after(appearanceFields);
+  const appearanceControl=installSequenceNumber(appearanceFields,'AppearanceDuration','所要時間',' 秒',.1,60,.1,()=>changeVisibility({target:view.appearanceDuration}));appearanceControl.number.dataset.motionAppearanceDuration='';appearanceControl.range.dataset.motionAppearanceDurationRange='';Object.assign(view,{appearanceFields,appearanceDurationControl:appearanceControl,appearanceDuration:appearanceControl.number,appearanceDurationRow:appearanceControl.field});
+  const effectFields=document.createElement('div');effectFields.className='motion-effect-fields';effectFields.innerHTML='<label class="motion-effect-type">エフェクト<select data-motion-effect><option value="mixed" disabled hidden>混在</option><option value="none">なし</option><option value="scale">拡大・縮小</option><option value="rotate">回転</option></select></label>';appearanceFields.after(effectFields);view.effectType=effectFields.querySelector('select');view.effectType.onchange=()=>changeTransform('type');
+  const effectValue=installSequenceNumber(effectFields,'EffectValue','設定値','',0,400,1,()=>changeTransform('value')),effectTime=installSequenceNumber(effectFields,'EffectDuration','所要時間',' 秒',.1,60,.1,()=>changeTransform('duration'));effectValue.number.dataset.motionEffectValue='';effectValue.range.dataset.motionEffectValueRange='';effectTime.number.dataset.motionEffectDuration='';effectTime.range.dataset.motionEffectDurationRange='';Object.assign(view,{effectValueControl:effectValue,effectValue:effectValue.number,effectDurationControl:effectTime,effectDuration:effectTime.number});
   root.querySelectorAll('.motion-properties label').forEach(label=>label.classList.add('property-control-label'));
   view.bandName.onchange=()=>changeBandProperty('name');view.bandStart.onchange=()=>changeBandProperty('start');view.bandEnd.onchange=()=>changeBandProperty('end');
   view.resize=resize;preferredTimelineHeight=Number.isFinite(viewSettings.motionTimelineHeight)?viewSettings.motionTimelineHeight:null;
@@ -1599,6 +1842,7 @@
   }
   view.visible.onchange=changeVisibility;
   installSequenceMenu();
+  installTimeRange();
   view.scope=root.querySelector('[data-motion-scope]');view.seek=root.querySelector('[data-motion-seek]');const seekContainer=document.createElement('div');seekContainer.className='motion-seek-container';view.seek.before(seekContainer);view.seekBoundaries=document.createElement('div');view.seekBoundaries.className='motion-seek-boundaries';view.seekBoundaries.setAttribute('aria-hidden','true');seekContainer.append(view.seek,view.seekBoundaries);view.scope.value=['playlist','group'].includes(viewSettings.motionPlaybackScope)?viewSettings.motionPlaybackScope:'phase';
   installPlaybackSpeed();installTimelineZoom();
   view.scope.onchange=()=>{pausePlayback();rememberViewSetting('motionPlaybackScope',view.scope.value);syncPlaybackPosition()};view.seek.oninput=()=>seekPlayback(view.seek.value);
@@ -1622,7 +1866,7 @@
   document.addEventListener('board-view-mode-changed',()=>{leave();scheduleRefresh()});document.addEventListener('menu-context-changing',event=>{if(active&&event.detail?.source!=='sequence')leave()});
   for(const type of ['pointerdown','focusin'])document.addEventListener(type,event=>{if(!active||!(event.target instanceof Element))return;const node=event.target;if(node.closest('#sequencePlaylist,#sequencePlaylistAddMenu'))setHistoryTarget('playlist');else if(node.closest('#motionWorkspace')&&!node.closest('#sequencePlaybackPanel'))setHistoryTarget('sequence')},true);
   // The prototype cannot execute normal object editing through a retained canvas selection.
-  window.addEventListener('keydown',event=>{if(!active)return;if(view.phaseJumpMenu&&!view.phaseJumpMenu.hidden&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closePhaseJump();view.phaseJump.focus({preventScroll:true});return}if(view.speedMenu&&!view.speedMenu.hidden&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeSpeedMenu();view.speed.focus({preventScroll:true});return}if(event.key==='Escape'&&(pointerDrag||timeDrag)){finishScrub(null,true);finishMove(null,true);event.preventDefault();event.stopImmediatePropagation();return}if(event.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();motionHistory(event.key.toLowerCase()==='y'||event.shiftKey);return}if(event.target.closest?.('#contentPanel'))return;if(event.key==='Escape'&&(pointerDrag||timeDrag)){finishScrub(null,true);finishMove(null,true);event.preventDefault();event.stopImmediatePropagation();return}if(event.key==='Escape'&&selectedKeys.size){clearKeySelection();markActiveKey();event.preventDefault();event.stopImmediatePropagation();return}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='g'){event.preventDefault();event.stopImmediatePropagation();groupClips(event.shiftKey);return}if(event.key==='F2'&&selectedBand){event.preventDefault();event.stopImmediatePropagation();renameClip();return}if(event.key==='Delete'){if(selectedBand)deleteBand();else deleteKey();event.preventDefault();event.stopImmediatePropagation();return}if(['Backspace','F2'].includes(event.key)||(event.ctrlKey||event.metaKey)&&['v','x','d','z','y','g'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation()}},true);
+  window.addEventListener('keydown',event=>{if(!active||!desktop.matches)return;if(view.phaseJumpMenu&&!view.phaseJumpMenu.hidden&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closePhaseJump();view.phaseJump.focus({preventScroll:true});return}if(view.speedMenu&&!view.speedMenu.hidden&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeSpeedMenu();view.speed.focus({preventScroll:true});return}if(event.key==='Escape'&&(pointerDrag||timeDrag)){finishScrub(null,true);finishMove(null,true);event.preventDefault();event.stopImmediatePropagation();return}if(event.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();motionHistory(event.key.toLowerCase()==='y'||event.shiftKey);return}if(event.target.closest?.('#contentPanel'))return;if(event.key==='Escape'&&(pointerDrag||timeDrag)){finishScrub(null,true);finishMove(null,true);event.preventDefault();event.stopImmediatePropagation();return}if(event.key==='Escape'&&selectedKeys.size){clearKeySelection();markActiveKey();event.preventDefault();event.stopImmediatePropagation();return}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='g'){event.preventDefault();event.stopImmediatePropagation();groupClips(event.shiftKey);return}if(event.key==='F2'&&selectedBand){event.preventDefault();event.stopImmediatePropagation();renameClip();return}if(event.key==='Delete'){if(selectedBand)deleteBand();else deleteKey();event.preventDefault();event.stopImmediatePropagation();return}if(['Backspace','F2'].includes(event.key)||(event.ctrlKey||event.metaKey)&&['v','x','d','z','y','g'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation()}},true);
   // Keep navigation and pane disclosure live, but block row editing and reordering
   // before their delegated handlers can change ordinary content data.
   for(const type of ['pointerdown','click','dblclick','contextmenu','dragstart','dragover','drop','input','change','keydown'])window.addEventListener(type,event=>{
@@ -1630,10 +1874,10 @@
    const target=event.target;if(target.closest('#sequencePlaylist,#sequencePlaylistAddMenu'))return;const inContent=target.closest('#contentPanel,#contentOptions');
    if(target.closest(contentEdits)||inContent&&['dblclick','contextmenu','dragstart','dragover','drop'].includes(type)||inContent&&type==='keydown'&&(['Delete','Backspace','F2','ContextMenu'].includes(event.key)||event.shiftKey&&event.key==='F10'||(event.ctrlKey||event.metaKey)&&['x','v','d','z','y'].includes(event.key.toLowerCase()))){event.preventDefault();event.stopImmediatePropagation()}
   },true);
-  refresh();
+  placeSequenceEntry();refresh();
  }
- desktop.addEventListener('change',()=>{if(!desktop.matches){leave();if(view){view.button.hidden=true;view.separator.hidden=true}}else{install();scheduleRefresh()}});
+ desktop.addEventListener('change',()=>{leave();playlistSignature=null;install();placeSequenceEntry();scheduleRefresh()});
  window.addEventListener('beforeunload',event=>{flushSequences();if(pendingSequences.size||storageWorker){event.preventDefault();event.returnValue=''}});
  window.addEventListener('blur',()=>flushSequences());document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSequences()});
- window.Bolxiv.motion={exportJsonContent,prepareJsonImport,checkJsonImport,acceptJsonImport,async whenReady(){await sequenceReady;assertSequenceReady()},layoutHistoryState,restoreLayoutHistory,prepareObjectPositionSwap,applyObjectPositionSwap,suspendForField,resumeFromField,transferPlaylistHistory,restoreLayoutObjects,get historyLabel(){return historyTarget==='playlist'?'プレイリスト':'シーケンス'},navigatePhase(index){if(!active||!groupContext)return false;const span=groupContext.spans.find(span=>span.index===index);if(!span)return false;activateGroupPhase(span.id,0);return true},navigationIndex(step){if(!active)return undefined;const ids=groupContext?groupContext.spans.map(span=>span.id):playlistIds(),at=ids.indexOf(data.pageSequenceIds[data.page]),id=ids[at+step];return id?data.pageSequenceIds.indexOf(id):step<0?-1:data.pages.length},setClipGroupColor,scheduleRefresh,leave,history:motionHistory,get canUndo(){return historyTarget==='playlist'?playlistCanHistory(false):!!sequenceCanHistory(false)},get canRedo(){return historyTarget==='playlist'?playlistCanHistory(true):!!sequenceCanHistory(true)},get active(){return active},get navigationHost(){return active&&modeAvailable()?view.navigationSlot:null},flush:flushSequences,get saving(){return !!(pendingSequences.size||storageWorker)},async prepareClear(){storageClearing=true;clearTimeout(storageTimer);pendingSequences.clear();if(storageWorker)await storageWorker;leave()},finishClear(success){if(success){drafts.clear();storedSequences.clear();identitySaved.clear();phaseViewStates.clear();removedSequenceObjects.clear();layoutSwapStates=new WeakMap();groupPreviewCache.clear();groupRecords.clear();groupHistories.clear();groupViews.clear();groupStructures.clear();groupEditor=groupContext=null;playlistHistories=new WeakMap();sequenceStatus('保存済み')}storageClearing=false}};install();sequenceReady=initializeSequences();
+ window.Bolxiv.motion={sequenceHistoryLabel,prepareGroupMode,preparePhaseCopy,exportJsonContent,prepareJsonImport,checkJsonImport,acceptJsonImport,async whenReady(){await sequenceReady;assertSequenceReady()},layoutHistoryState,restoreLayoutHistory,prepareObjectPositionSwap,applyObjectPositionSwap,suspendForField,resumeFromField,transferPlaylistHistory,restoreLayoutObjects,get historyLabel(){return historyTarget==='playlist'?'プレイリスト':'シーケンス'},navigatePhase(index){if(!active||!groupContext)return false;const span=groupContext.spans.find(span=>span.index===index);if(!span)return false;activateGroupPhase(span.id,0);return true},navigationIndex(step){if(!active)return undefined;const ids=groupContext?groupContext.spans.map(span=>span.id):playlistIds(),at=ids.indexOf(data.pageSequenceIds[data.page]),id=ids[at+step];return id?data.pageSequenceIds.indexOf(id):step<0?-1:data.pages.length},setClipGroupColor,scheduleRefresh,leave,history:motionHistory,get canUndo(){return historyTarget==='playlist'?playlistCanHistory(false):!!sequenceCanHistory(false)},get canRedo(){return historyTarget==='playlist'?playlistCanHistory(true):!!sequenceCanHistory(true)},get active(){return active},get navigationHost(){return active&&modeAvailable()?view.navigationSlot:null},flush:flushSequences,get saving(){return !!(pendingSequences.size||storageWorker)},async prepareClear(){storageClearing=true;clearTimeout(storageTimer);pendingSequences.clear();if(storageWorker)await storageWorker;leave()},finishClear(success){if(success){drafts.clear();storedSequences.clear();identitySaved.clear();phaseViewStates.clear();removedSequenceObjects.clear();layoutSwapStates=new WeakMap();groupPreviewCache.clear();groupRecords.clear();groupHistories.clear();groupViews.clear();groupStructures.clear();groupEditor=groupContext=null;playlistHistories=new WeakMap();crossPhaseHistories=new WeakMap();sequenceStatus('保存済み')}storageClearing=false}};install();sequenceReady=initializeSequences();
 })();
