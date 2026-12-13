@@ -139,32 +139,25 @@ function createPresetArtworkThumbnail(items){const thumb=document.createElement(
   for(const [i,item] of items.entries()){const visual={...item,visible:true};if(visual.type==='icon'){const factor=Math.max(1,8/(scale*Math.min(visual.width||32,visual.height||32)));visual.width=(visual.width||32)*factor;visual.height=(visual.height||32)*factor}const node=createCanvasObjectVisual(visual,i,[]);node.style.pointerEvents='none';for(const img of node.querySelectorAll('img')){img.style.setProperty('width','100%','important');img.style.setProperty('height','100%','important');img.style.setProperty('max-width','none','important');img.style.setProperty('max-height','none','important')}scene.append(node)}thumb.append(scene);return thumb;
  }
 
-function createSvgPresetItem(items){
- const visible=items.filter(item=>item.visible!==false);
- if(!visible.length)throw new Error('表示中のオブジェクトを選択してください');
- const scene=document.createElement('div');
- scene.className='stage';
- scene.style.cssText='position:fixed;left:-2000px;top:0;width:640px;height:640px;margin:0;transform:none;border:0;opacity:0;pointer-events:none';
- document.body.append(scene);
+function createSvgPresetItem(items,options={}){return createSvgPresetItems([items],options)[0]}
+// Build sources together, read their geometry together, then serialize detached copies.
+// The sequence view may need many groups; one stage avoids a layout per group.
+function createSvgPresetItems(groups,{positioned=false}={}){
+ const entries=groups.map(items=>{const visible=items.filter(item=>item.visible!==false);if(!visible.length)throw new Error('表示中のオブジェクトを選択してください');return {visible,nodes:[]}});
+ if(!entries.length)return [];
+ const scene=document.createElement('div');scene.className='stage';scene.style.cssText='position:fixed;left:-2000px;top:0;width:640px;height:640px;margin:0;transform:none;border:0;opacity:0;pointer-events:none;contain:layout style';
  try{
-  visible.forEach((item,index)=>scene.append(createCanvasObjectVisual(item,index,[])));
-  const origin=scene.getBoundingClientRect(),bounds=[...scene.children].map(node=>node.getBoundingClientRect());
-  const left=Math.floor(Math.min(...bounds.map(box=>box.left))-origin.left)-8;
-  const top=Math.floor(Math.min(...bounds.map(box=>box.top))-origin.top)-8;
-  const width=Math.ceil(Math.max(...bounds.map(box=>box.right))-origin.left)-left+8;
-  const height=Math.ceil(Math.max(...bounds.map(box=>box.bottom))-origin.top)-top+8;
-  const artwork=document.createElementNS('http://www.w3.org/1999/xhtml','div');
-  artwork.style.cssText='position:relative;width:100%;height:100%';
-  for(const [index,node] of [...scene.children].entries()){
-   const copy=clonePngNode(node),item=visible[index];
-   for(const side of ['inline-start','inline-end','block-start','block-end'])copy.style.removeProperty('inset-'+side);
-   copy.style.left=(item.x*6.4-left)+'px';copy.style.top=(item.y*6.4-top)+'px';
-   copy.style.right='auto';copy.style.bottom='auto';
-   artwork.append(copy);
-  }
-  const markup=new XMLSerializer().serializeToString(artwork);
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'"><foreignObject width="100%" height="100%">'+markup+'</foreignObject></svg>';
-  return {type:'icon',svgPreset:true,iconName:'SVGプリセット',src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),x:50,y:50,width,height,rotation:0,opacity:100,additionalOpacityInitialized:true,visible:true};
+  const previous=canvasRenderGeometry;canvasRenderGeometry={width:640,height:640};
+  try{for(const entry of entries)entry.visible.forEach((item,index)=>{const node=createCanvasObjectVisual(item,index,[]);entry.nodes.push(node);scene.append(node)})}finally{canvasRenderGeometry=previous}
+  document.body.append(scene);
+  const origin=scene.getBoundingClientRect();
+  for(const entry of entries){const bounds=entry.nodes.map(node=>node.getBoundingClientRect());entry.left=Math.floor(Math.min(...bounds.map(box=>box.left))-origin.left)-8;entry.top=Math.floor(Math.min(...bounds.map(box=>box.top))-origin.top)-8;entry.width=Math.ceil(Math.max(...bounds.map(box=>box.right))-origin.left)-entry.left+8;entry.height=Math.ceil(Math.max(...bounds.map(box=>box.bottom))-origin.top)-entry.top+8}
+  return entries.map(({visible,nodes,left,top,width,height})=>{
+   const artwork=document.createElementNS('http://www.w3.org/1999/xhtml','div');artwork.style.cssText='position:relative;width:100%;height:100%';
+   for(const [index,node]of nodes.entries()){const copy=clonePngNode(node),item=visible[index];for(const side of ['inline-start','inline-end','block-start','block-end'])copy.style.removeProperty('inset-'+side);copy.style.left=(item.x*6.4-left)+'px';copy.style.top=(item.y*6.4-top)+'px';copy.style.right='auto';copy.style.bottom='auto';artwork.append(copy)}
+   const markup=new XMLSerializer().serializeToString(artwork),svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'"><foreignObject width="100%" height="100%">'+markup+'</foreignObject></svg>';
+   return {type:'icon',svgPreset:true,iconName:'SVGプリセット',src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),x:positioned?(left+width/2)/6.4:50,y:positioned?(top+height/2)/6.4:50,width,height,rotation:0,opacity:100,additionalOpacityInitialized:true,visible:true};
+  });
  }finally{scene.remove()}
 }
 
@@ -414,8 +407,8 @@ function placeBuiltinFieldMarkers(cx,cy){
  menu.id='phoneDisplayMenu';menu.className='phone-display-menu';setMenuOpen(menu,false);menu.setAttribute('role','menu');menu.setAttribute('aria-label','表示設定');document.body.append(menu);
  const items=[['gridToggle','グリッド線の表示・間隔'],['fieldToggle','フィールドを表示'],['clipToggle','フィールド外を表示']].map(([id,label])=>{
   const source=document.getElementById(id),item=document.createElement('button');item.type='button';item.setAttribute('role','menuitemcheckbox');if(id==='gridToggle')item.setAttribute('aria-haspopup','menu');item.innerHTML='<span>'+label+'</span><span class="phone-display-state" aria-hidden="true"></span>';
-  const sync=()=>{const pressed=source.getAttribute('aria-pressed')==='true',checked=id==='clipToggle'?!pressed:pressed;setMenuChecked(item,checked);item.lastElementChild.textContent=id==='gridToggle'?'▸':checked?'オン':'オフ';item.disabled=source.disabled};
-  item.onclick=()=>{if(id==='gridToggle'){const bounds=item.getBoundingClientRect();window.Bolxiv.openGridMenu?.(trigger,bounds);return}source.click();sync();item.focus({preventScroll:true})};new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['aria-pressed','disabled']});sync();menu.append(item);return item;
+  const sync=()=>{const pressed=source.getAttribute('aria-pressed')==='true',checked=id==='clipToggle'?!pressed:pressed;setMenuChecked(item,checked);item.lastElementChild.textContent=id==='gridToggle'?'▸':checked?'オン':'オフ';item.disabled=source.disabled||source.inert};
+  item.onclick=()=>{if(id==='gridToggle'){const bounds=item.getBoundingClientRect();window.Bolxiv.openGridMenu?.(trigger,bounds);return}source.click();sync();item.focus({preventScroll:true})};new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['aria-pressed','disabled','inert']});sync();menu.append(item);return item;
  });
  const separator=createMenuSeparator('phone-display-menu-separator');menu.append(separator);
  const closeButton=document.createElement('button');closeButton.type='button';closeButton.setAttribute('role','menuitem');closeButton.textContent='閉じる';closeButton.onclick=()=>close(true);menu.append(closeButton);items.push(closeButton);
@@ -551,6 +544,14 @@ function confirmPhoneLayerDeletion(id,individual=false){
  const mobile=matchMedia('(max-width:850px)'),toolbar=document.querySelector('.board-display-toolbar'),button=document.createElement('button');button.type='button';button.className='phone-icon-help-toggle';button.textContent='？';button.setAttribute('aria-label','アイコンの説明');button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls','phoneIconHelp');button.setAttribute('aria-expanded','false');toolbar.parentElement.append(button);
  const panel=document.createElement('dialog');panel.id='phoneIconHelp';panel.className='phone-icon-help';panel.setAttribute('aria-labelledby','phoneIconHelpTitle');panel.innerHTML='<div class="phone-icon-help-heading"><h2 id="phoneIconHelpTitle">アイコンの説明</h2><button type="button" class="btn">閉じる</button></div><div class="phone-icon-help-list"></div>';document.body.append(panel);
  const entries=[
+  ['#motionToggle','レイアウトとシーケンスを切り替えます。シーケンスはPCで編集し、スマホでは再生・確認を行います。'],
+  ['[data-motion-rewind]','選択した再生範囲の先頭へ戻ります。'],
+  ['[data-motion-play]','再生・一時停止を切り替えます。'],
+  ['[data-motion-speed]','再生速度を0.5×・1×（標準）・1.5×・2×から選びます。'],
+  ['[data-motion-scope]','このフェーズ・このグループ・プレイリストから再生範囲を選びます。選べる範囲は現在の選択によって変わります。'],
+  ['[data-motion-seek]','再生範囲内の時刻へ移動します。プレイリストの区切り線はフェーズの境界です。'],
+  ['#sequencePlaylistRows','フェーズ名でそのフェーズを、グループ名でグループを選びます。プレイリストの作成・編集はPCで行います。'],
+
   [
     "#editModeToggle",
     "編集・閲覧・画像生成・印刷を切り替えます。"
@@ -839,12 +840,13 @@ function confirmPhoneLayerDeletion(id,individual=false){
  function close(){if(panel.open)panel.close();for(const node of document.querySelectorAll('.phone-icon-help-toggle'))if(node.getAttribute('aria-expanded')!=='false')node.setAttribute('aria-expanded','false')}
  function openHelp(source=button){
   if(panel.open){close();return}opener=source;
-  const fieldMode=!!window.Bolxiv?.phaseMasters?.active,png=!!window.Bolxiv?.pngPreview?.active,guides=!!window.Bolxiv?.fieldGuideEditor?.active,content=source===contentButton,mode=fieldMode?'フィールド編集':guides?'ガイド編集':png?(window.Bolxiv.pngPreview.kind==='print'?'印刷':'画像生成'):boardReadOnly?'閲覧':'編集';
+  const sequence=!!window.Bolxiv?.motion?.active,fieldMode=!!window.Bolxiv?.phaseMasters?.active,png=!!window.Bolxiv?.pngPreview?.active,guides=!!window.Bolxiv?.fieldGuideEditor?.active,content=source===contentButton,mode=sequence?'シーケンス再生':fieldMode?'フィールド編集':guides?'ガイド編集':png?(window.Bolxiv.pngPreview.kind==='print'?'印刷':'画像生成'):boardReadOnly?'閲覧':'編集';
   panel.querySelector('h2').textContent='アイコン説明 · '+mode+' · '+(content?(fieldMode?'フィールド':'コンテンツ'):'キャンバス');
   const list=panel.querySelector('.phone-icon-help-list');list.replaceChildren();
-  const intro=document.createElement('p');intro.className='phone-icon-help-intro';intro.textContent=fieldMode?'フィールドとガイドは全コンテンツ共通です。変更は使用中のすべてのフェーズへ反映されます。見出し横の切替からコンテンツへ戻ります。':png&&content?'出力画面で選択とノート編集を行います。⇄でフェーズリストと出力設定を切り替えます。':png&&matchMedia('(min-width:851px)').matches?'拡大したプレビューは左ドラッグで移動できます。':'現在の画面で使える操作です。';list.append(intro);
+  const intro=document.createElement('p');intro.className='phone-icon-help-intro';intro.textContent=sequence?'PCで作成したシーケンスを再生・確認します。プレイリストは左側のコンテンツ管理ペインから選びます。':fieldMode?'フィールドとガイドは全コンテンツ共通です。変更は使用中のすべてのフェーズへ反映されます。見出し横の切替からコンテンツへ戻ります。':png&&content?'出力画面で選択とノート編集を行います。⇄でフェーズリストと出力設定を切り替えます。':png&&matchMedia('(min-width:851px)').matches?'拡大したプレビューは左ドラッグで移動できます。':'現在の画面で使える操作です。';list.append(intro);
   const scope=content?document.querySelector('.battle'):png?document.getElementById('pngPreview'):document.querySelector('.right');
   const find=selector=>{try{return [...scope.querySelectorAll(selector),...document.querySelectorAll(selector)].find(node=>visible(node)&&!node.disabled&&(content?node.closest('.battle,.phone-content-close,.phone-phase-navigation,.header-mode-status'):!node.closest('.battle')))}catch{return null}};
+  Object.assign(defaultSymbols,{'[data-motion-speed]':{text:'1×',color:'#33445f',background:'#fff'},'[data-motion-scope]':{text:'▾',color:'#33445f',background:'#fff'},'[data-motion-seek]':{text:'━●',color:'#33445f',background:'#fff'},'#sequencePlaylistRows':{text:'☷',color:'#33445f',background:'#fff'}});
   const outputProperties=mode+'プロパティ';
   const contextual=[];
   for(const [selector,original] of entries){
@@ -866,12 +868,13 @@ function confirmPhoneLayerDeletion(id,individual=false){
     const mapped=['#fitBoardZoom','#zoomOut','#resetBoardZoom','#zoomIn','#gridToggle','#fieldToggle','#clipToggle'].includes(selector)?png?'#png-'+selector.slice(1):guides&&matchMedia('(min-width:851px)').matches?'#guide-'+selector.slice(1):selector:selector;
     node=find(mapped);if(!node)continue;
     if(content&&!node.closest('.battle,.phone-content-close,.phone-phase-navigation,.header-mode-status'))continue;
-    if(selector==='.phone-content-icon')description=png?'出力画面の設定欄でノートを編集します。':'コンテンツ・フェーズ・設定・ノートを開きます。';
+    if(selector==='.phone-content-icon')description=sequence?'コンテンツ管理ペインを開き、プレイリストのフェーズやグループを選びます。':png?'出力画面の設定欄でノートを編集します。':'コンテンツ・フェーズ・設定・ノートを開きます。';
     if(selector==='#editFieldGuides')description=guides?'見出し横の切替ボタンでコンテンツへ戻ります。':'見出し横の切替ボタンでフィールドへ移ります。';
     if(fieldMode&&selector==='.phone-content-icon')description='フィールド管理ペインを開きます。＋メニューから追加・統合・未使用フィールドの一括削除ができます。';if(fieldMode&&selector==='.phone-content-close')description='フィールド管理ペインを閉じ、選択中のフィールドの編集画面へ戻ります。';
     if(fieldMode&&selector==='#undo')description='フィールド・ガイドの編集や、フィールドの追加・整理を元に戻します。';
     if(guides&&selector==='#redo')description='元に戻した操作をやり直します。';
     if(selector==='#outputPrintButton')description='用紙プレビューの設定で印刷します。PDF保存は印刷画面で選びます。';
+    if(sequence&&selector==='.phone-display-menu-toggle')description='グリッド線の表示と間隔を調整します。';
     if(selector==='#toggleBattlePages')description='フェーズリストを開閉します。';
     if(selector==='.list-drag-grip'&&matchMedia('(min-width:851px)').matches)description='つかんで上下に動かすと、リストを並べ替えます。';
     if(selector==='.phase-select-check'&&(png||boardReadOnly))description='フェーズをチェックして並べて表示します。';
@@ -892,6 +895,7 @@ function confirmPhoneLayerDeletion(id,individual=false){
    ['#inspector .property-value-mixed','オレンジは設定値が混在する項目です。最初の選択値を表示し、操作すると編集可能な対象をそろえます。'],
   ]){const node=find(selector);if(node)contextual.push({selector,description,node})}
   const helpTitles={
+   '#motionToggle':'レイアウト／シーケンスの切り替え','[data-motion-rewind]':'先頭へ戻る','[data-motion-play]':'再生／一時停止','[data-motion-speed]':'再生速度','[data-motion-scope]':'再生範囲','[data-motion-seek]':'シークバー','#sequencePlaylistRows':'プレイリスト',
    '.output-selection-tabbed .phone-list-property-change':'フェーズリスト・出力設定の切り替え','.output-selection-tabbed .phone-object-collapse':'出力の欄を開閉',
    '#contentPanel.phone-phase-list-tabbed .phone-list-property-change':'フェーズリスト・プロパティの切り替え','#contentPanel.phone-phase-list-tabbed .phone-object-collapse':'フェーズ欄を開閉',
    '#phaseMasterModeToggle':'コンテンツ／フィールドの切り替え','#editUsedField':'使用フィールドを編集','#addPhaseMaster':'フィールドの追加・整理','#duplicatePhaseMaster':'フィールドを複製','#phaseMasterSelect':'使用フィールドの選択','#editModeToggle':'モード切替','help-png-mode':'モード切替',
@@ -917,7 +921,7 @@ function confirmPhoneLayerDeletion(id,individual=false){
   }).sort((a,b)=>a.group-b.group||a.top-b.top||a.left-b.left||a.index-b.index);
   let previousGroup=-1;
   for(const {selector,description,node,group} of ordered){
-   if(group!==previousGroup){const section=document.createElement('h3');section.className='phone-icon-help-section';section.textContent=['上部の操作',content?'プレビューの操作':'キャンバスの操作',content?'コンテンツの操作':guides?'ガイドの操作':png?'フェーズリスト・出力の操作':'リスト・マテリアルの操作'][group];list.append(section);previousGroup=group}
+   if(group!==previousGroup){const section=document.createElement('h3');section.className='phone-icon-help-section';section.textContent=['上部の操作',content?'プレビューの操作':'キャンバスの操作',content?(sequence?'プレイリストの操作':'コンテンツの操作'):sequence?'プレイコントロールの操作':guides?'ガイドの操作':png?'フェーズリスト・出力の操作':'リスト・マテリアルの操作'][group];list.append(section);previousGroup=group}
    const row=document.createElement('div');row.className='phone-icon-help-row';row.dataset.helpFor=selector;
    const symbol=document.createElement('span');symbol.className='phone-icon-help-symbol';symbol.setAttribute('aria-hidden','true');
    const fallback=defaultSymbols[selector],svg=node?.querySelector('svg');
@@ -928,6 +932,7 @@ function confirmPhoneLayerDeletion(id,individual=false){
    const heading=document.createElement('h3');heading.className='phone-icon-help-item-title';heading.textContent=helpTitles[selector]||node?.getAttribute('aria-label')||'アイコンの操作';
    const detail=document.createElement('p');detail.textContent=description;text.append(heading,detail);row.append(symbol,text);list.append(row);
   }
+  const overview=document.createElement('button');overview.type='button';overview.className='btn phone-icon-help-guide';overview.textContent='画面の見方を開く';overview.onclick=()=>{close();screenOverview.showCaseIndex();screenOverview.showModal()};list.append(overview);
   const guide=document.createElement('button');guide.type='button';guide.className='btn phone-icon-help-guide';guide.textContent='詳しい操作ガイドを開く';guide.onclick=()=>{close();operationGuide.querySelector('.operation-guide-body').scrollTop=0;operationGuide.showModal()};list.append(guide);
   panel.style.top='max(12px, 8dvh)';panel.style.maxHeight='calc(84dvh - 12px)';panel.showModal();list.scrollTop=0;source.setAttribute('aria-expanded','true');
  }
@@ -1029,7 +1034,7 @@ function confirmPhoneLayerDeletion(id,individual=false){
  function navigationIndex(step){const sequence=window.Bolxiv.motion?.navigationIndex(step);if(sequence!==undefined)return sequence;const field=fieldNavigation();if(field)return field.groupAnchor!==null?field.groupAnchor+(step<0?-1:0):field.index+step;if(data.activePhaseGroup){const group=data.phaseGroups?.find(item=>item.id===data.activePhaseGroup),first=data.pageGroupIds?.indexOf(data.activePhaseGroup),anchor=first>=0?first:(group?.position??data.page);return step<0?anchor-1:anchor}return data.page+step}
  function button(label,path,step){const node=document.createElement('button');node.type='button';node.className='canvas-navigation-action';node.title=label;node.setAttribute('aria-label',label);node.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';node.addEventListener('pointerdown',event=>event.stopPropagation());node.onclick=()=>{const index=navigationIndex(step),field=fieldNavigation(),count=field?field.items.length:data.pages.length;if(index>=0&&index<count&&!phaseComparisonActive()){const zoom=boardDisplayZoom;if(field)field.pm.select(field.items[index].id);else if(!window.Bolxiv.motion?.navigatePhase(index))selectPhase(index,false);setBoardDisplayZoom(zoom,false,false)}};nav.appendChild(node);return node}
  const previous=button('前のフェーズ','M15 5l-7 7 7 7',-1),next=button('次のフェーズ','M9 5l7 7-7 7',1);const materialButton=document.querySelector('.phone-material-pin');document.body.append(nav);
- function update(){const field=fieldNavigation(),count=field?field.items.length:data.pages.length;nav.setAttribute('aria-label',field?'フィールド切り替え':'フェーズ切り替え');for(const [button,direction] of [[previous,'前'],[next,'次']]){const label=direction+'の'+(field?'フィールド':'フェーズ');button.title=label;button.setAttribute('aria-label',label)}materialButton.hidden=!mobile.matches||boardReadOnly||!!data.activePhaseGroup||phaseComparisonActive()||!!window.Bolxiv?.fieldGuideEditor?.active||!!window.Bolxiv?.pngPreview?.active||layout.matches('.phone-content-open,.phone-materials-open')||layout.dataset.phonePane!=='canvas';if(mobile.matches){const heading=[...document.querySelectorAll('#objectLayerPanel>.property-group>.phone-object-tabs')].find(node=>node.checkVisibility());if(heading&&materialButton.parentElement!==heading)heading.prepend(materialButton)}const previewOpen=mobile.matches&&layout.classList.contains('phone-content-open'),previewHost=previewOpen?document.querySelector('.phone-content-preview'):null;const motionHost=!mobile.matches?window.Bolxiv.motion?.navigationHost:null;if(motionHost){if(nav.parentElement!==motionHost){nav.removeAttribute('style');motionHost.append(nav)}}else if(previewHost&&nav.parentElement!==previewHost){nav.removeAttribute('style');previewHost.append(nav)}else if(!previewOpen&&nav.parentElement!==document.body){nav.removeAttribute('style');document.body.append(nav)}const waitingForPreview=mobile.matches&&layout.classList.contains('phone-content-open')&&document.querySelector('.phone-content-preview')?.getAttribute('aria-busy')==='true';nav.hidden=!!window.Bolxiv?.fieldGuideEditor?.active&&!field||waitingForPreview||(count<2&&!data.activePhaseGroup&&!field?.pm.selectedGroupId)||phaseComparisonActive()||(mobile.matches?(layout.dataset.phonePane!=='canvas'&&!layout.classList.contains('phone-content-open')):false);previous.hidden=mobile.matches&&(layout.classList.contains('phone-materials-open')||navigationIndex(-1)<0);next.hidden=mobile.matches&&(layout.classList.contains('phone-materials-open')||navigationIndex(1)>=count);previous.disabled=!mobile.matches&&navigationIndex(-1)<0;next.disabled=!mobile.matches&&navigationIndex(1)>=count;if(nav.hidden||motionHost)return;const previewSurface=window.Bolxiv?.pngPreview?.active?document.querySelector('.png-preview-surface'):null;if(previewOpen)return;const fieldViewport=field&&!mobile.matches?document.querySelector('#fieldGuideEditor .guide-editor-viewport'):null;const rect=(fieldViewport||previewSurface||viewport).getBoundingClientRect();if(!mobile.matches){const left=Math.max(0,rect.left)+12,right=Math.min(innerWidth,rect.right)-12;nav.style.left=left+'px';nav.style.top=(Math.min(innerHeight,rect.bottom)-40)+'px';nav.style.width=Math.max(0,right-left)+'px';return}const layoutRect=layout.getBoundingClientRect();const left=layoutRect.left+8;const reader=document.querySelector('.phone-view-content'),readerClosed=boardReadOnly&&reader&&document.getElementById('toggleBattlePages').getAttribute('aria-expanded')==='false';const position={left,top:readerClosed?reader.getBoundingClientRect().top-36:rect.bottom-30,width:Math.max(0,layoutRect.width-(left-layoutRect.left)*2)};nav.style.left=position.left+'px';nav.style.top=position.top+'px';nav.style.width=position.width+'px'}
+ function update(){const field=fieldNavigation(),count=field?field.items.length:data.pages.length;nav.setAttribute('aria-label',field?'フィールド切り替え':'フェーズ切り替え');for(const [button,direction] of [[previous,'前'],[next,'次']]){const label=direction+'の'+(field?'フィールド':'フェーズ');button.title=label;button.setAttribute('aria-label',label)}materialButton.hidden=!mobile.matches||boardReadOnly||!!data.activePhaseGroup||phaseComparisonActive()||!!window.Bolxiv?.fieldGuideEditor?.active||!!window.Bolxiv?.pngPreview?.active||layout.matches('.phone-content-open,.phone-materials-open')||layout.dataset.phonePane!=='canvas';if(mobile.matches){const heading=[...document.querySelectorAll('#objectLayerPanel>.property-group>.phone-object-tabs')].find(node=>node.checkVisibility());if(heading&&materialButton.parentElement!==heading)heading.prepend(materialButton)}const previewOpen=mobile.matches&&layout.classList.contains('phone-content-open'),previewHost=previewOpen?document.querySelector('.phone-content-preview'):null;const motionHost=window.Bolxiv.motion?.navigationHost;if(motionHost){if(nav.parentElement!==motionHost){nav.removeAttribute('style');motionHost.append(nav)}}else if(previewHost&&nav.parentElement!==previewHost){nav.removeAttribute('style');previewHost.append(nav)}else if(!previewOpen&&nav.parentElement!==document.body){nav.removeAttribute('style');document.body.append(nav)}const waitingForPreview=mobile.matches&&layout.classList.contains('phone-content-open')&&document.querySelector('.phone-content-preview')?.getAttribute('aria-busy')==='true';nav.hidden=!!window.Bolxiv?.fieldGuideEditor?.active&&!field||waitingForPreview||(count<2&&!data.activePhaseGroup&&!field?.pm.selectedGroupId)||phaseComparisonActive()||(mobile.matches?(layout.dataset.phonePane!=='canvas'&&!layout.classList.contains('phone-content-open')):false);previous.hidden=mobile.matches&&(layout.classList.contains('phone-materials-open')||navigationIndex(-1)<0);next.hidden=mobile.matches&&(layout.classList.contains('phone-materials-open')||navigationIndex(1)>=count);previous.disabled=!mobile.matches&&navigationIndex(-1)<0;next.disabled=!mobile.matches&&navigationIndex(1)>=count;if(nav.hidden||motionHost)return;const previewSurface=window.Bolxiv?.pngPreview?.active?document.querySelector('.png-preview-surface'):null;if(previewOpen)return;const fieldViewport=field&&!mobile.matches?document.querySelector('#fieldGuideEditor .guide-editor-viewport'):null;const rect=(fieldViewport||previewSurface||viewport).getBoundingClientRect();if(!mobile.matches){const left=Math.max(0,rect.left)+12,right=Math.min(innerWidth,rect.right)-12;nav.style.left=left+'px';nav.style.top=(Math.min(innerHeight,rect.bottom)-40)+'px';nav.style.width=Math.max(0,right-left)+'px';return}const layoutRect=layout.getBoundingClientRect();const left=layoutRect.left+8;const reader=document.querySelector('.phone-view-content'),readerClosed=boardReadOnly&&reader&&document.getElementById('toggleBattlePages').getAttribute('aria-expanded')==='false';const position={left,top:readerClosed?reader.getBoundingClientRect().top-36:rect.bottom-30,width:Math.max(0,layoutRect.width-(left-layoutRect.left)*2)};nav.style.left=position.left+'px';nav.style.top=position.top+'px';nav.style.width=position.width+'px'}
  let navigationFrame=0;function scheduleNavigation(){if(navigationFrame)return;navigationFrame=requestAnimationFrame(()=>{navigationFrame=0;update()})}const renderBeforeNavigation=render;render=function(){renderBeforeNavigation();scheduleNavigation()};new ResizeObserver(scheduleNavigation).observe(viewport);new MutationObserver(records=>{if(records.some(record=>!nav.contains(record.target)&&!record.target.closest?.('#motionWorkspace')))scheduleNavigation()}).observe(layout,{subtree:true,attributes:true,attributeFilter:['class','data-phone-pane','style','aria-expanded','aria-busy']});new MutationObserver(scheduleNavigation).observe(document.body,{attributes:true,attributeFilter:['class']});document.addEventListener('sequence-playlist-changed',scheduleNavigation);document.addEventListener('sequence-phase-changed',scheduleNavigation);mobile.addEventListener('change',scheduleNavigation);window.addEventListener('resize',scheduleNavigation);window.addEventListener('scroll',scheduleNavigation,true);update();scheduleNavigation();
 })();
 
