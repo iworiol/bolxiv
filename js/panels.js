@@ -556,7 +556,7 @@ function createPhoneListPropertyBar(options){return createPanelView(options)}
  const collapse=document.createElement('button');collapse.type='button';collapse.id='phonePhaseSectionToggle';collapse.setAttribute('aria-controls',body.id+' '+memo.id);tabs.append(collapse);
  bindPanelHeadingActions({surface:tabs,title,collapse,propertyClicks:true,onToggle:()=>{expanded=!expanded;rememberViewSetting('phonePhaseSectionExpanded',expanded);sync()}});
  const handle=document.getElementById('phasePropertyResize'),list=host.querySelector('.page-controls'),phaseButton=document.getElementById('toggleBattlePages');let gesture=null,ownsResize=false,resizedHeight=null;
- function canResize(){return !host.classList.contains('phone-phase-list-tabbed')&&mobile.matches&&!boardReadOnly&&expanded&&phaseButton.getAttribute('aria-expanded')==='true'}
+ function canResize(){return !window.Bolxiv?.motion?.active&&!host.classList.contains('phone-phase-list-tabbed')&&mobile.matches&&!boardReadOnly&&expanded&&phaseButton.getAttribute('aria-expanded')==='true'}
  function resizeList(height){const available=list.getBoundingClientRect().height+(document.getElementById(data.activePhaseGroup?'phaseMasterGroupProperties':'phaseMasterAssignment')||shared).getBoundingClientRect().height;const next=Math.max(72,Math.min(available-120,height));resizedHeight=next;list.style.setProperty('flex','0 1 '+next+'px','important');ownsResize=true}
  handle.addEventListener('pointerdown',event=>{if(!canResize()||(event.pointerType!=='touch'&&event.button!==0))return;event.preventDefault();event.stopImmediatePropagation();gesture={id:event.pointerId,y:event.clientY,height:list.getBoundingClientRect().height};handle.classList.add('resizing');handle.setPointerCapture(event.pointerId)},true);
  handle.addEventListener('pointermove',event=>{if(!gesture||gesture.id!==event.pointerId)return;event.preventDefault();event.stopImmediatePropagation();resizeList(gesture.height+event.clientY-gesture.y)},true);
@@ -594,6 +594,7 @@ function createPhoneListPropertyBar(options){return createPanelView(options)}
   restore(state){selected=state.selected;expanded=state.expanded;memo.open=state.memoOpen;memo.classList.toggle('is-open',state.memoIsOpen);rememberViewSetting('phonePhaseTab',selected);rememberViewSetting('phonePhaseSectionExpanded',expanded);sync()}
  };
  const previousRender=render;render=function(){previousRender();sync()};
+ document.addEventListener('sequence-mode-changed',sync);
  new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});mobile.addEventListener('change',sync);sync();
 })();
 

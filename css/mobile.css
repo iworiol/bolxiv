@@ -2283,3 +2283,5 @@ body:not(.board-read-only) .page-list-box>.page-tab-actions {
 }
 
 @media(max-width:850px){.app>.top>.brand strong{overflow:hidden;text-overflow:ellipsis}}
+
+@media(max-width:850px){#objectControls .controlbox .handle.center-follow-handle,#objectControls .controlbox .handle.center-follow-handle:is(:hover,:focus,:focus-visible,:active,.phone-control-pressed){width:32px;height:32px;touch-action:none}}

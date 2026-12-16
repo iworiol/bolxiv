@@ -107,7 +107,10 @@
  function updateArtwork(full=false,changedShapes=null){
   if(!dialog.open)return;
   if(dialog.classList.contains('guide-editor-phone')){if(overlay.parentNode!==stage)stage.append(overlay);if(guideControls.parentNode!==stage)stage.append(guideControls);drawOverlay(changedShapes);return}
-  if(full||!art.firstElementChild){let clone;artworkObserver.disconnect();try{clone=clonePngStage({preserveDisplay:true,liveField:true})}finally{observeArtwork()}for(const [key,value] of Object.entries({position:'absolute',left:'0',top:'0',right:'auto',bottom:'auto',width:'640px',height:'640px',margin:'0',transform:'none',zoom:'1',visibility:'visible',boxShadow:'none'}))clone.style.setProperty(key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),value,'important');clone.classList.remove('selected');art.replaceChildren(clone)}
+  if(full||!art.firstElementChild){let clone;const startupHidden=document.documentElement.classList.contains('app-restoring'),visibility=stage.style.getPropertyValue('visibility'),priority=stage.style.getPropertyPriority('visibility');artworkObserver.disconnect();try{
+   // Startup masking belongs to the app shell, not the field artwork snapshot.
+   if(startupHidden)stage.style.setProperty('visibility','visible','important');clone=clonePngStage({preserveDisplay:true,liveField:true});
+  }finally{if(startupHidden){if(visibility)stage.style.setProperty('visibility',visibility,priority);else stage.style.removeProperty('visibility')}observeArtwork()}for(const [key,value] of Object.entries({position:'absolute',left:'0',top:'0',right:'auto',bottom:'auto',width:'640px',height:'640px',margin:'0',transform:'none',zoom:'1',visibility:'visible',boxShadow:'none'}))clone.style.setProperty(key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),value,'important');clone.classList.remove('selected');art.replaceChildren(clone)}
   else if(!changedShapes||!updateFieldGuideShapes(changedShapes,art.firstElementChild)){art.firstElementChild.querySelector('.field-guides')?.remove();const guides=stage.querySelector('.field-guides');if(guides)art.firstElementChild.insertBefore(guides.cloneNode(true),art.firstElementChild.querySelector('.object-clip'))}
   if(dialog.classList.contains('guide-editor-phone'))stage.append(overlay);drawOverlay(changedShapes);fit();
  }

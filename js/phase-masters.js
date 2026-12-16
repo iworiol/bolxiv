@@ -100,6 +100,7 @@ window.Bolxiv.phaseMasters=(()=>{
  function makeEditor(item){const board={title:item.name,pages:[[]],page:0,pageNames:[item.name],pageNotes:[''],pageGroupIds:[null],phaseGroups:[],pageMasterIds:[item.id],layout:'square',boardShape:item.settings.pageBoardShapes,layoutColor:item.settings.pageColors,fieldBackgroundColor:item.settings.pageFieldBackgroundColors};put(board,0,item.settings);return board}
  function showSelected(){
   const wasOpen=document.querySelector('.layout').classList.contains('phone-content-open');const guide=window.Bolxiv.fieldGuideEditor;if(guide?.active)guide.close();editorBoard=makeEditor(get(selectedId));data=editorBoard;selected=null;selectedIds=[];selectedPhaseIndexes=[];phaseSelectionOwner=data;render();guide?.open();if(wasOpen)document.querySelector('.layout').classList.add('phone-content-open');refreshUI();
+  if(active)window.Bolxiv.editorMode?.remember('field',{fieldId:selectedId,contentMode:returnState?.sequence?'sequence':'layout'});
  }
  function enter(){
   if(active||boardReadOnly||window.Bolxiv.pngPreview?.active)return;commitPendingHistory();flushScheduledBoardSave();
@@ -109,7 +110,7 @@ window.Bolxiv.phaseMasters=(()=>{
  }
  function leave(){
   if(!active)return;document.dispatchEvent(new Event('menu-context-changing'));commit();window.Bolxiv.fieldGuideEditor?.close();active=false;editorBoard=null;document.body.classList.remove('phase-master-editing');data=returnState.data;selected=returnState.selected;selectedIds=returnState.ids;selectedPhaseIndexes=returnState.phases;history=returnState.history;future=returnState.future;phaseSelectionOwner=data;
-  renderAndSave();const layout=document.querySelector('.layout');layout.dataset.phonePane=returnState.phonePane;layout.classList.toggle('phone-content-open',returnState.phoneOpen);for(const [node,top,left]of returnState.scrolls){node.scrollTop=top;node.scrollLeft=left}if(document.getElementById('toggleContent').getAttribute('aria-expanded')!==returnState.contentExpanded)document.getElementById('toggleContent').click();refreshUI();const sequence=returnState.sequence;returnState=null;window.Bolxiv.motion?.resumeFromField(sequence);
+  renderAndSave();const layout=document.querySelector('.layout');layout.dataset.phonePane=returnState.phonePane;layout.classList.toggle('phone-content-open',returnState.phoneOpen);for(const [node,top,left]of returnState.scrolls){node.scrollTop=top;node.scrollLeft=left}if(document.getElementById('toggleContent').getAttribute('aria-expanded')!==returnState.contentExpanded)document.getElementById('toggleContent').click();refreshUI();const sequence=returnState.sequence;returnState=null;window.Bolxiv.motion?.resumeFromField(sequence);window.Bolxiv.editorMode?.remember(window.Bolxiv.motion?.active?'sequence':'layout');
  }
  function select(id){if(!active)return;commit();selectedGroupId=null;selectedId=get(id).id;const group=masterGroups.find(g=>g.id===get(id).groupId);if(group)group.collapsed=false;showSelected()}
  function add(copy=false){record();const source=copy?get(selectedId).settings:defaults,groupId=selectedGroupId||get(selectedId).groupId;const item=newMaster(copy?get(selectedId).name+' コピー':'新規フィールド',source,groupId);selectedGroupId=null;selectedId=item.id;const group=masterGroups.find(g=>g.id===groupId);if(group)group.collapsed=false;showSelected();persist()}

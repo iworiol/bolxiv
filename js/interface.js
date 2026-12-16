@@ -1408,3 +1408,24 @@ const userPresetLibrary=(()=>{
 for(const [id,key] of [["contextCopy","Ctrl+C"],["contextPaste","Ctrl+V"],["contextDelete","Delete"]])document.getElementById(id).dataset.shortcut=key;
 
 for(const [id,key] of [['contextDuplicate','Ctrl+D'],['contextGroup','Ctrl+G'],['contextUngroup','Ctrl+Shift+G']])document.getElementById(id).dataset.shortcut=key;
+
+// Browser-local view state only. Content JSON and Drive never include viewSettings.
+window.Bolxiv.editorMode=(()=>{
+ let restoring=false;
+ function remember(mode,details={}){
+  if(restoring||window.boardStorageStarting||!['layout','sequence','field'].includes(mode))return;
+  rememberViewSetting('lastEditorMode',{mode,...(mode==='field'?{contentMode:details.contentMode==='sequence'?'sequence':'layout',fieldId:details.fieldId}: {})});
+ }
+ async function restore(){
+  const saved=viewSettings.lastEditorMode;if(!saved||!['layout','sequence','field'].includes(saved.mode))return;
+  restoring=true;
+  try{
+   if(saved.mode==='sequence'||saved.mode==='field'&&saved.contentMode==='sequence'){
+    // A failed sequence store already reports its error; unrelated UI errors still reach startup diagnostics.
+    if(await Bolxiv.motion.whenReady().then(()=>true,()=>false))Bolxiv.motion.restoreEditorMode();
+   }
+   if(saved.mode==='field'){Bolxiv.phaseMasters.enter();if(typeof saved.fieldId==='string')Bolxiv.phaseMasters.select(saved.fieldId)}
+  }finally{restoring=false}
+ }
+ return {remember,restore};
+})();
