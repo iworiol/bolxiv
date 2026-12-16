@@ -188,6 +188,7 @@ window.addEventListener('load',revealRestoredApp,{once:true});
   // Initial mobile fit and layout observers must settle before accepting interaction.
   startupStatus('表示を整えています…');
   await window.Bolxiv.workspaceBackground?.ready;
+  await window.Bolxiv.editorMode?.restore();
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   window.Bolxiv.ready=true;
  },showStartupError,showSessionBlocked};
