@@ -2564,7 +2564,7 @@ body.workspace-background-active .app.workspace-background-active :is(#objectLay
 body.workspace-background-active .app.workspace-background-active #objectList :is(.object-row,.object-name,.object-name *){color:var(--workspace-content-ink)!important;-webkit-text-fill-color:var(--workspace-content-ink)!important}
 body.workspace-background-active .app.workspace-background-active #objectList .object-row :is(button,.object-toggle){background:transparent!important;border-color:var(--workspace-frame)!important}
 body.workspace-background-active .app.workspace-background-active #objectList .object-row .object-delete:enabled:is(:hover:not(:where(.phone-touch-mode *)),:focus-visible,:active,.phone-control-pressed){background:transparent!important;color:#ef7d7d!important;-webkit-text-fill-color:#ef7d7d!important}
-body.workspace-background-active .app.workspace-background-active :is(#inspector,.png-preview-settings,#motionWorkspace .motion-position-fields) input[type=range]:not(.property-value-mixed){accent-color:var(--workspace-content-gold)}
+body.workspace-background-active .app.workspace-background-active :is(#inspector,.png-preview-settings,#motionWorkspace .motion-position-fields,#motionWorkspace .motion-playback) input[type=range]:not(.property-value-mixed){accent-color:var(--workspace-content-gold)}
 body.workspace-background-active .app.workspace-background-active :is(#objectLayerPanel,.workspace-theme-properties) :is(p,.inspector-empty,.note){color:var(--workspace-content-ink)!important}
 body.workspace-background-active .app.workspace-background-active #objectLayerPanel .phone-object-tabs{border-radius:var(--panel-corner-radius) var(--panel-corner-radius) 0 0}
 body.workspace-background-active .app.workspace-background-active #objectLayerPanel .property-heading[aria-expanded=false]{border-radius:var(--panel-corner-radius)!important}
@@ -2866,6 +2866,8 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .motion-sidebar>.motion-properties{flex:1 1 0}
  .motion-playback{display:flex;flex:none;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
  .motion-playback-buttons{display:flex;align-items:center;gap:4px;width:100%;min-width:0}
+ body:not(.workspace-background-active) #motionWorkspace .motion-playback .canvas-navigation-action{background:var(--property-button-bg,#eef2f7);color:var(--property-button-fg,#33445f);border-color:var(--property-button-border,#d0d4da)}
+ body.workspace-background-active #motionWorkspace{--workspace-scroll-track:transparent}
 .motion-playback [data-motion-scope]{flex:1;min-width:0;padding:3px 8px}
 .motion-playback [data-motion-speed]{flex:0 0 44px;width:44px;min-width:44px;height:28px;padding:0 4px}
 @media(max-width:850px){
@@ -2876,7 +2878,7 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
 .motion-seek-container{position:relative;width:100%;min-width:0;display:flex;align-items:center}
 .motion-seek-boundaries{position:absolute;inset:0 8px;pointer-events:none}
 .motion-seek-boundary{position:absolute;top:50%;width:1px;height:16px;transform:translate(-50%,-50%);background:var(--workspace-content-ink,#33445f);pointer-events:none}
-.motion-playback [data-motion-seek]{width:100%;margin:2px 0;accent-color:var(--workspace-content-ink,#33445f)}
+.motion-playback [data-motion-seek]{width:100%;margin:2px 0}
  .motion-playback [data-motion-play],.motion-playback [data-motion-rewind]{flex:0 0 28px;width:28px;min-width:28px;max-width:28px;height:28px;padding:4px}
  .motion-playback .btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;padding:0 8px;font:inherit;font-size:14px;white-space:nowrap}
  .motion-playback [data-motion-rewind]{min-width:28px;padding:5px}
@@ -2939,8 +2941,8 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .motion-navigation-slot{grid-column:1;grid-row:2;min-height:34px;padding-top:6px}
  .motion-navigation-slot:empty,.motion-navigation-slot:has(>.phone-phase-navigation[hidden]){display:none}
  .motion-navigation-slot>.phone-phase-navigation{position:static!important;width:100%!important;height:28px;left:auto!important;top:auto!important}
- .motion-timeline-scroll{overflow-y:auto;overflow-x:hidden;flex:1;min-height:0;scrollbar-color:var(--workspace-scroll-thumb,auto) transparent}
- .motion-horizontal-scroll{flex:none;margin-left:162px;margin-right:var(--motion-vertical-scrollbar,0px);overflow-x:scroll;overflow-y:hidden;scrollbar-color:var(--workspace-scroll-thumb,auto) transparent}
+ .motion-timeline-scroll{overflow-y:auto;overflow-x:hidden;flex:1;min-height:0;scrollbar-color:var(--workspace-scroll-thumb,var(--list-scroll-thumb)) var(--workspace-scroll-track,var(--list-scroll-track))}
+ .motion-horizontal-scroll{flex:none;margin-left:162px;margin-right:var(--motion-vertical-scrollbar,0px);overflow-x:scroll;overflow-y:hidden;scrollbar-color:var(--workspace-scroll-thumb,var(--list-scroll-thumb)) var(--workspace-scroll-track,var(--list-scroll-track))}
  .motion-horizontal-scroll>div{width:calc(var(--motion-time-width,1200px) + 16px);height:1px}
 .motion-track-row{display:grid;grid-template-columns:150px calc(28px + var(--motion-time-width,1200px));min-width:calc(178px + var(--motion-time-width,1200px));height:30px;min-height:30px}
  .motion-track-row{position:relative}
@@ -2977,8 +2979,10 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .motion-playhead-line-viewport,.motion-phase-line-viewport{position:absolute;left:150px;right:var(--motion-vertical-scrollbar,0px);top:calc(var(--panel-heading-height,36px) - 1px);bottom:var(--motion-scrollbar-height,15px);overflow:hidden;z-index:10;pointer-events:none}
  .motion-playhead-line-track{position:relative;margin-left:12px;width:var(--motion-time-width,1200px);height:100%;transform:translateX(calc(0px - var(--motion-scroll-x,0px)))}
  .motion-playhead-line{position:absolute;left:var(--motion-time-progress,0%);top:0;bottom:0;width:2px;transform:translateX(-50%);background:var(--motion-cursor-color,var(--workspace-content-ink,#4769b3));cursor:ew-resize;pointer-events:auto;touch-action:none}
- #motionWorkspace .motion-keyframe{position:absolute;left:0;top:50%;display:grid;place-items:center;width:16px;height:24px;min-width:16px;min-height:24px;margin:0;padding:0;border:0;border-radius:0;background:transparent!important;color:var(--motion-band-color,var(--workspace-content-ink,#4769b3))!important;transform:translate(-50%,-50%);z-index:3;cursor:grab;touch-action:none}
+ #motionWorkspace .motion-keyframe{position:absolute;left:0;top:50%;display:grid;place-items:center;width:16px;height:24px;min-width:16px;min-height:24px;margin:0;padding:0;border:0;outline:none;border-radius:0;background:transparent!important;color:var(--motion-band-color,var(--workspace-content-ink,#4769b3))!important;transform:translate(-50%,-50%);z-index:3;cursor:grab;touch-action:none}
  #motionWorkspace .motion-keyframe>svg{width:16px;height:16px;fill:currentColor;stroke:var(--motion-surface,#fff);stroke-width:1px;pointer-events:none}
+ #motionWorkspace .motion-snap-guide{position:absolute;top:0;bottom:0;border-left:1px dashed var(--workspace-content-ink,var(--blue,#4769b3));pointer-events:none;z-index:1}
+ #motionWorkspace .motion-snap-guide[hidden]{display:none}
  #motionWorkspace .motion-keyframe.motion-key-drag-source{opacity:.45}
  #motionWorkspace .motion-keyframe[aria-pressed=true]>svg{stroke:currentColor;fill:var(--motion-surface,#fff);stroke-width:2px}
  #motionWorkspace .motion-keyframe.motion-key-selected>svg{stroke:currentColor;fill:var(--motion-surface,#fff);stroke-width:2px;filter:drop-shadow(0 0 2px currentColor)}
@@ -3095,7 +3099,7 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
 /* Group lanes keep independent vertical scroll; time remains horizontally synchronized. */
 #motionWorkspace.motion-group-editing .motion-timeline-scroll{overflow:hidden}
 #motionWorkspace.motion-group-editing .motion-track-rows{display:flex;flex-direction:column;height:100%;min-height:0}
-#motionWorkspace .motion-row-section{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scrollbar-color:var(--workspace-scroll-thumb,auto) transparent}
+#motionWorkspace .motion-row-section{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scrollbar-color:var(--workspace-scroll-thumb,var(--list-scroll-thumb)) var(--workspace-scroll-track,var(--list-scroll-track))}
 #motionWorkspace .motion-row-section-resize{margin:4px 0;flex:0 0 6px}
 
 /* Editor-only confirmation of selected, currently invisible sequence objects. */

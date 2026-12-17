@@ -2708,9 +2708,10 @@ input[type=file] {
   color:#667;
   font:12px "DM Mono";
 }
+:root{--list-scroll-thumb:#9aa3aa;--list-scroll-track:#edf0f2}
 * {
   scrollbar-width:thin;
-  scrollbar-color:#9aa3aa #edf0f2;
+  scrollbar-color:var(--list-scroll-thumb) var(--list-scroll-track);
 }
 *::-webkit-scrollbar {
   width:8px;

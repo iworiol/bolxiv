@@ -8,7 +8,7 @@
  let view=null,active=false,unsupported=false,ownerGroup=null,queued=false,owner=null,page=null,picked=null,preview=null;
  const locks=new Map();
  const toolbarLocks=new Map();
- const phaseViewStates=new Map();
+ const phaseViewStates=new Map(),groupPhaseSelections=new WeakMap();
  let mountedPhaseId=null,viewRestoreToken=0,skipPhaseRestore=false;
  const drafts=new Map(),rows=new Map(),objects=new Map(),storedSequences=new Map(),pendingSequences=new Map(),identitySaved=new Set();
  let sequenceDb=null,storageReady=false,storageFailure=null,storageTimer=0,storageWorker=null,storageClearing=false,storageWarned=false;
@@ -64,7 +64,7 @@
   for(const unit of units){const counts=new Map();for(const ref of unit.refs){ref.lane=counts.get(ref.span.id)||0;counts.set(ref.span.id,ref.lane+1)}for(const ref of unit.refs){ref.lanes=counts.get(ref.span.id);ref.compact=!!unit.compact}}
   const previous=new Map((groupContext?.units||[]).map(unit=>[unit.key,unit]));for(const unit of units){const old=previous.get(unit.key);if(old){unit.track=old.track;unit.row=old.row;unit.toggle=old.toggle}}record.links=[];record.order=units.map(unit=>unit.key);const visibleUnits=units.map(unit=>({...unit,allRefs:unit.refs,refs:unit.refs.filter(ref=>sequenceTarget(ref.item))})).filter(unit=>unit.refs.length);groupContext={spans,members,typeGroups,units:visibleUnits,total:spans.reduce((sum,span)=>sum+span.length,0)};
  }
- function groupSnapshot(){return {record:structuredClone(groupRecord()),phases:groupContext.spans.map(span=>[span.id,encodeDraft(span.value)])}}
+ function groupSnapshot(){const record=structuredClone(groupRecord());delete record.collapsedTypes;return {record,phases:groupContext.spans.map(span=>[span.id,encodeDraft(span.value)])}}
  function groupHistory(){const key=groupRecordKey(groupEditor.id);let state=groupHistories.get(key);if(!state){state={current:JSON.stringify(groupSnapshot())};groupHistories.set(key,state)}return state}
  function saveGroupEdit(){
   buildGroupContext();const state=groupHistory(),next=JSON.stringify(groupSnapshot());if(next!==state.current){rememberCrossPhaseEdit(JSON.parse(state.current),JSON.parse(next));state.current=next}
@@ -115,8 +115,8 @@
  function activateGroupPhase(id,time=0,{editing=true}={}){
   clipNameEdit?.finish(false);
   const span=groupContext?.spans.find(span=>span.id===id);if(!span)return;
-  if(editing){groupEditor.editPhaseId=id;updateGroupRowVisibility()}
-  if(span.index===data.page&&owner===data&&page===current()&&ownerGroup===groupKey(groupEditor.id)){setTime(time,{snap:false});return}
+  if(editing)groupEditor.editPhaseId=id;
+  if(span.index===data.page&&owner===data&&page===current()&&ownerGroup===groupKey(groupEditor.id)){if(editing)updateGroupRowVisibility();setTime(time,{snap:false});return}
   // The group row layout and scroll extent are unchanged at a phase boundary.
   pausePlayback();cancelCoordinatePreview();closeSequenceMenu();rememberGroupPreview();viewRestoreToken++;clearKeySelection();selectedObjects.clear();selectedClips.clear();objectAnchor=null;recordingBand=selectedBand=null;view.root.style.removeProperty('--motion-cursor-color');
   data.page=span.index;data.activePhaseGroup=null;selected=null;selectedIds=[];selectedPhaseIndexes=[];phaseSelectionOwner=data;owner=data;page=current();ownerGroup=groupKey(groupEditor.id);mountedPhaseId=id;draft=span.value;unsupported=false;groupLayoutDirty=true;picked=null;pickedItem=null;activeKey=null;
@@ -163,20 +163,62 @@
  function pasteHeadPosition(id){
   if(!active||!desktop.matches||unsupported||!copiedPosition||playback||pointerDrag||timeDrag)return;
   const {item,error}=positionPasteTarget(id);if(error){notify(error);return}
-  const time=Math.round(draft.time/stepMs)*stepMs,plan=recordingPlan(id,time);if(plan.error){reportStartError(plan.error);notify(plan.error);return}
+  const time=Math.round(draft.time/stepMs)*stepMs,position=positionAt(item,time);if(position.x===copiedPosition.x&&position.y===copiedPosition.y)return;const plan=recordingPlan(id,time);if(plan.error){reportStartError(plan.error);notify(plan.error);return}
   setHistoryTarget('sequence');sequenceHistory();const frame=recordAt(id,time);if(!frame)return;
   Object.assign(frame,copiedPosition);if(!draft.bases.has(id))draft.bases.set(id,{x:item.x,y:item.y});
   selectObject(id);renderMarker(id,time);rebuildRegions();setTime(time,{snap:false});persistDraft();notify('ヘッド位置へ座標を貼り付けました。');
  }
  function appendRowPositionActions(id){
-  const board=data,items=current(),value=draft,target=positionPasteTarget(id),valid=()=>active&&board===data&&items===current()&&value===draft;
-  sequenceMenu.append(createMenuAction({label:'位置をコピー',onInvoke:()=>{const allowed=valid();closeSequenceMenu();if(allowed)copyHeadPosition(id)}}));
-  const paste=createMenuAction({label:'位置を貼り付け',disabled:!copiedPosition||!!target.error,onInvoke:()=>{const allowed=valid();closeSequenceMenu();if(allowed)pasteHeadPosition(id)}});
-  paste.title=!copiedPosition?'先に位置をコピーしてください。':target.error||'ヘッド位置へ貼り付けます。必要なクリップとキーは自動作成します。';sequenceMenu.append(paste);
+  const target=positionPasteTarget(id),missing=!target.item?'現在のフェーズに対象のオブジェクトがありません。':'';
+  appendSequenceMenuSection('copy',[
+   sequenceMenuAction('copy-position','位置をコピー',()=>copyHeadPosition(id),{reason:missing,title:'ヘッド位置の座標だけをコピーします。'}),
+   sequenceMenuAction('paste-position','位置を貼り付け',()=>pasteHeadPosition(id),{reason:missing||(!copiedPosition?'先に位置をコピーしてください。':target.error),title:'ヘッド位置へ貼り付けます。必要なクリップとキーは自動作成します。'})
+  ]);
+ }
+ // Menu targets stay independent; section order and command presentation are shared.
+ function sequenceMenuAction(action,label,invoke,{reason='',title='',shortcut=null,destructive=false,close=true}={}){
+  const board=data,items=current(),value=draft;
+  const button=createMenuAction({label,shortcut,disabled:!!reason,destructive,onInvoke:()=>{if(!active||data!==board||current()!==items||draft!==value||playback||pointerDrag||timeDrag)return;if(close)closeSequenceMenu();invoke()}});
+  button.dataset.action=action;button.title=reason||title;return button;
+ }
+ function appendSequenceMenuSection(name,items){
+  if(!items.length)return;if(sequenceMenu.childElementCount)sequenceMenu.append(createMenuSeparator());
+  for(const item of items){item.dataset.menuSection=name;sequenceMenu.append(item)}
+ }
+ function sequenceSubmenu(action,label,items){
+  const child=document.createElement('div');child.id='motion-'+action+'-menu';child.className='object-context-menu';child.setAttribute('role','menu');child.setAttribute('aria-label',label);child.hidden=true;child.append(...items);
+  const close=()=>setMenuOpen(child,false,{trigger:toggle});
+  const open=(hover=false)=>{
+   if(!child.hidden){if(hover!==true)close();return}for(const entry of sequenceMenu._submenuHover?.items||[])if(entry.submenu!==child)entry.close();
+   addPhoneMenuClose(child,()=>{close();toggle.focus({preventScroll:true})});setMenuOpen(child,true,{trigger:toggle});child.style.left='4px';const r=toggle.getBoundingClientRect(),parent=sequenceMenu.getBoundingClientRect(),bounds=child.getBoundingClientRect();
+   const overlap=3;child.style.left=Math.max(4,Math.min(parent.right-overlap+bounds.width>innerWidth-4?parent.left-bounds.width+overlap:parent.right-overlap,innerWidth-bounds.width-4))+'px';child.style.top=Math.max(4,Math.min(r.top,innerHeight-bounds.height-4))+'px';
+   if(hover!==true)child.querySelector('button:enabled')?.focus({preventScroll:true});
+  };
+  const toggle=createMenuAction({label:label+' ▸',onInvoke:()=>open()});toggle.dataset.action=action;toggle.setAttribute('aria-haspopup','menu');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',child.id);
+  sequenceMenu.append(toggle,child);bindSubmenuHover(toggle,child,open,close,{immediateSiblingClose:true,focusOnHover:true,closeDelay:140});
+  toggle.onkeydown=event=>{if(event.key==='ArrowRight'){event.preventDefault();event.stopPropagation();open(true);child.querySelector('button:enabled')?.focus({preventScroll:true})}};
+  child.onkeydown=event=>{if(['Escape','ArrowLeft'].includes(event.key)){event.preventDefault();event.stopPropagation();close();toggle.focus({preventScroll:true})}};
+  return toggle;
+ }
+ function appendRowOrganizationActions(unit,event){
+  const unavailable=!groupContext?'グループ全体の編集中のみ使えます。':!unit?'対象の行がありません。':'',candidates=unavailable?[]:groupMergeCandidates(unit),ids=unit?.compact?unit.refs.filter(ref=>ref.span.index===data.page&&!ref.item.locked&&sequenceTarget(ref.item)&&rows.has(ref.item.id)).map(ref=>ref.item.id):[],time=Math.round(draft.time/stepMs)*stepMs;
+  const addError=unavailable||(!unit.compact?'種類ごとに自動でまとめた行で使えます。':clipAdditionError(ids,time));
+  appendSequenceMenuSection('edit',[sequenceMenuAction('add-all-clips','全対象にクリップを追加',()=>addClipsAtHead(ids,ids[0],new Set(ids)),{reason:addError,title:'現在フェーズの'+ids.length+'個に、現在時刻から1秒のクリップを追加します。'})]);
+  appendSequenceMenuSection('organize',[
+   sequenceMenuAction('row-upper','上側へ戻す',()=>moveGroupRowsLower(unit,false),{reason:unavailable||(!unit.lower?'すでに上側にあります。':'')}),
+   sequenceMenuAction('row-lower','下側へ移動',()=>moveGroupRowsLower(unit,true),{reason:unavailable||(unit.lower?'すでに下側にあります。':'')}),
+   sequenceMenuAction('sort-presence','登場フェーズ数で整列',sortGroupRowsByPresence,{reason:unavailable}),
+   sequenceMenuAction('sort-kind','種類で整列',sortGroupRows,{reason:unavailable})
+  ]);
+  appendSequenceMenuSection('merge',[
+   sequenceMenuAction('merge-rows','同じ行にまとめる…',()=>showGroupMergeMenu(event,unit),{reason:unavailable||(unit.lower||unit.typeGroup?'上側の個別行で使えます。':unit.manualLink?'すでに行をまとめています。':!candidates.length?'まとめられる行がありません。':''),close:false}),
+   sequenceMenuAction('separate-rows','行のまとめを解除',()=>separateGroupRow(unit),{reason:unavailable||(!unit.manualLink?'手動でまとめた行ではありません。':'')})
+  ]);
  }
  function pasteKeyPosition(id,frame){
   if(!copiedPosition||playback||pointerDrag||timeDrag)return;
   const {item,error}=keyLayoutPosition(id,frame);if(error){notify(error);return}
+  const position=positionAt(item,frame.time);if(position.x===copiedPosition.x&&position.y===copiedPosition.y)return;
   sequenceHistory();Object.assign(frame,copiedPosition);if(!draft.bases.has(id))draft.bases.set(id,{x:item.x,y:item.y});
   setTime(draft.time,{snap:false});persistDraft();notify('選択したキーへ位置を貼り付けました。');
  }
@@ -216,7 +258,7 @@
   if(!reorderSources?.length||reorderSources.includes(unit.key))return false;const sources=groupContext.units.filter(candidate=>reorderSources.includes(candidate.key));return sources.every(candidate=>groupRowBucket(candidate)===groupRowBucket(unit))&&(reorderGroupScope?sources.every(candidate=>candidate.typeGroup===reorderGroupScope&&candidate.refs[0].span.id===unit.refs[0].span.id)&&unit.typeGroup===reorderGroupScope:!unit.typeGroup||unit.groupHead);
  }
  function toggleGroupType(kind){
-  if(!groupContext||!canReorderRows())return;groupHistory();const record=groupRecord(),collapsed=new Set(record.collapsedTypes||[]);if(collapsed.has(kind))collapsed.delete(kind);else collapsed.add(kind);record.collapsedTypes=[...collapsed];saveGroupEdit();updateGroupRowVisibility();updateClipSelection();
+  if(!groupContext||!canReorderRows())return;const record=groupRecord(),collapsed=new Set(record.collapsedTypes||[]);if(collapsed.has(kind))collapsed.delete(kind);else collapsed.add(kind);record.collapsedTypes=[...collapsed];queueSequenceWrite(groupRecordKey(groupEditor.id),structuredClone(record));updateGroupRowVisibility();updateClipSelection();
  }
  function decorateGroupTypeRow(unit){
   if(!unit.typeGroup)return;unit.row.classList.add('motion-type-member');unit.row.dataset.typeGroup=unit.typeGroup;unit.row.classList.toggle('motion-type-head',!!unit.groupHead);
@@ -256,13 +298,10 @@
  }
  function openGroupRowMenu(event,unit){
   if(!groupContext||!canReorderRows())return;
-  closeSequenceMenu();sequenceMenu.setAttribute('aria-label','グループタイムラインの操作');sequenceMenu._opener=view.root.querySelector('.motion-timeline-caption');sequenceMenu.replaceChildren();if(unit){sequenceMenu.append(createMenuAction({label:unit.lower?'上側へ戻す':'下側へ移動',onInvoke:()=>{closeSequenceMenu();moveGroupRowsLower(unit,!unit.lower)}}),createMenuSeparator())}sequenceMenu.append(createMenuAction({label:'登場フェーズ数で整列',onInvoke:()=>{closeSequenceMenu();sortGroupRowsByPresence()}}));sequenceMenu.append(createMenuAction({label:'種類で整列',onInvoke:()=>{closeSequenceMenu();sortGroupRows()}}));
-  if(unit){const candidates=groupMergeCandidates(unit);if(!unit.lower&&!unit.typeGroup)sequenceMenu.append(createMenuSeparator(),createMenuAction({label:'同じ行にまとめる…',disabled:!candidates.length,onInvoke:()=>showGroupMergeMenu(event,unit)}));if(unit.manualLink)sequenceMenu.append(createMenuAction({label:'行のまとめを解除',onInvoke:()=>{closeSequenceMenu();separateGroupRow(unit)}}))}
-  if(unit?.compact){const ids=unit.refs.filter(ref=>ref.span.index===data.page&&!ref.item.locked&&sequenceTarget(ref.item)&&rows.has(ref.item.id)).map(ref=>ref.item.id),time=Math.round(draft.time/stepMs)*stepMs,error=clipAdditionError(ids,time),board=data,items=current(),value=draft;
-   const add=createMenuAction({label:'全対象にクリップを追加',disabled:!!error,onInvoke:()=>{const valid=board===data&&items===current()&&value===draft;closeSequenceMenu();if(valid)addClipsAtHead(ids,ids[0],new Set(ids))}});add.title=error||'現在フェーズの'+ids.length+'個に、現在時刻から1秒のクリップを追加';sequenceMenu.append(createMenuSeparator(),add);
-  }
-  if(unit){const memberId=event.target?.closest('[data-member-id]')?.dataset.memberId,ref=unit.refs.find(ref=>ref.span.index===data.page&&ref.item.id===memberId)||unit.refs.find(ref=>ref.span.index===data.page);if(ref){sequenceMenu.append(createMenuSeparator());appendRowPositionActions(ref.item.id)}}
-  prepareMenuPresentation(sequenceMenu);setMenuOpen(sequenceMenu,true);sequenceMenu.style.left=Math.min(event.clientX,innerWidth-sequenceMenu.offsetWidth-8)+'px';sequenceMenu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-sequenceMenu.offsetHeight-8))+'px';
+  closeSequenceMenu();sequenceMenu.setAttribute('aria-label',unit?'オブジェクト行の操作':'グループタイムラインの操作');sequenceMenu._opener=unit?.row?.querySelector('.motion-track-label')||view.root.querySelector('.motion-timeline-caption');sequenceMenu.replaceChildren();
+  if(unit){const memberId=event.target?.closest('[data-member-id]')?.dataset.memberId,ref=unit.refs.find(ref=>ref.span.index===data.page&&ref.item.id===memberId)||unit.refs.find(ref=>ref.span.index===data.page);appendRowPositionActions(ref?.item.id);appendRowOrganizationActions(unit,event)}
+  else appendSequenceMenuSection('organize',[sequenceMenuAction('sort-presence','登場フェーズ数で整列',sortGroupRowsByPresence),sequenceMenuAction('sort-kind','種類で整列',sortGroupRows)]);
+  prepareMenuPresentation(sequenceMenu);setMenuOpen(sequenceMenu,true);sequenceMenu.style.left=Math.max(8,Math.min(event.clientX,innerWidth-sequenceMenu.offsetWidth-8))+'px';sequenceMenu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-sequenceMenu.offsetHeight-8))+'px';
  }
  function applyGroupRowRatio(){
   const shared=view.rows.querySelector('[data-row-section=shared]'),single=view.rows.querySelector('[data-row-section=single]'),bar=view.rows.querySelector('.motion-row-section-resize');
@@ -282,7 +321,7 @@
   view.groupForeignCache?.clear();view.buildingTracks=true;appendTimelineRow(castRowId,'キャストバー');
   for(const kind of ['shared','single']){if(kind==='single')view.rows.append(createGroupRowResize());const section=document.createElement('div');section.className='motion-row-section';section.dataset.rowSection=kind;section.setAttribute('role','region');section.setAttribute('aria-label',kind==='shared'?'上側のオブジェクト':'下側のオブジェクト');view.rows.append(section)}
   for(const unit of groupContext.units){const kind=groupRowBucket(unit)===0?'shared':'single';const ref=unit.refs.find(ref=>ref.span.id===data.pageSequenceIds[data.page]),id=ref?.item.id||'@group-row:'+unit.key,first=unit.refs[0];appendTimelineRow(id,first.item.label||objectTitle(first.item),first.item);const row=rows.get(id);unit.track=row.track;unit.row=row.track.closest('.motion-track-row');unit.row.classList.toggle('motion-compact-type',!!unit.compact);view.rows.querySelector('[data-row-section='+kind+']').append(unit.row);unit.row.dataset.groupMembers=JSON.stringify(unit.refs.map(ref=>[ref.span.id,ref.item.id]));bindGroupRow(unit.row.querySelector('.motion-track-label'),unit);decorateGroupTypeRow(unit);
-   row.track.onpointerdown=event=>{if(event.target.closest('button'))return;if(unit.row.classList.contains('motion-type-empty')){chooseTime(event,view.scale);return}const time=(event.clientX-row.track.getBoundingClientRect().left)/pixelsPerSecond*1000,span=groupContext.spans.find(span=>time>=span.offset&&time<span.offset+span.length);if(!span)return;const member=groupRefAt(unit,event,span.id);activateGroupPhase(span.id,time-span.offset);if(member)selectObject(member.item.id);chooseTime(event,view.scale)};
+   row.track.onpointerdown=event=>{if(event.target.closest('button'))return;if(unit.row.classList.contains('motion-type-empty')){chooseTime(event,view.scale);return}const time=Math.max(0,Math.min(groupContext.total,(event.clientX-row.track.getBoundingClientRect().left)/pixelsPerSecond*1000)),span=groupContext.spans.find(span=>time>=span.offset&&time<span.offset+span.length)||groupContext.spans.at(-1);if(!span)return;const member=groupRefAt(unit,event,span.id);activateGroupPhase(span.id,time-span.offset);if(member)selectObject(member.item.id);chooseTime(event,view.scale)};
    registerGroupRow(unit,data.pageSequenceIds[data.page]);
   }
   view.buildingTracks=false;applyGroupRowRatio();updateGroupRowVisibility();updateGroupRowPresence();
@@ -294,7 +333,7 @@
   const cache=view.groupForeignCache||(view.groupForeignCache=new Map()),activeId=data.pageSequenceIds[data.page];
   for(const [id,entry]of cache){if(!groupContext||!groupContext.spans.some(span=>span.id===id)){for(const node of entry.nodes)node.remove();cache.delete(id)}else if(id===activeId)for(const node of entry.nodes)node.remove()}
   if(!groupContext||unsupported||!rows.size)return;const castTrack=rows.get(castRowId)?.track;let created=[];
-  function append(ref,clip,frame,track){const node=document.createElement('button');node.type='button';node.className=(frame?'motion-keyframe':'motion-row-clip')+' motion-group-foreign';node.dataset.groupPhase=ref.span.id;node.dataset.groupObject=ref.item?.id||castRowId;node.dataset.groupClip=clip.id;if(frame){node.dataset.groupTime=String(frame.time);node.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 15 8 8 15 1 8Z"/></svg>'}else{node.innerHTML='<span class="motion-clip-name"></span>';node.firstChild.textContent=clip.name;node.style.width='calc(var(--motion-second-width) * '+(clip.end-clip.time)/1000+')';node.style.top='calc(50% - 12px)';paintClipGroupColor(node,clip)}node.style.left='calc(var(--motion-second-width) * '+(ref.span.offset+(frame?.time??clip.time))/1000+')';node.title=ref.span.name+'／'+(ref.item?.label|| (ref.item?objectTitle(ref.item):'キャストバー'))+'／'+clip.name+'：'+seconds(frame?.time??clip.time)+'秒';paintGroupLane(node,ref,!!frame);node.onpointerdown=event=>foreignGroupAction(event,ref,clip,frame);node._motionForeignTrack=track;track.append(node);created.push(node)}
+  function append(ref,clip,frame,track){const node=document.createElement('button');node.type='button';node.className=(frame?'motion-keyframe':'motion-row-clip')+' motion-group-foreign';node.dataset.groupPhase=ref.span.id;node.dataset.groupObject=ref.item?.id||castRowId;node.dataset.groupClip=clip.id;if(frame){node.dataset.groupTime=String(frame.time);node.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 15 8 8 15 1 8Z"/></svg>'}else{node.innerHTML='<span class="motion-clip-name"></span>';node.firstChild.textContent=clip.name;node.style.width='calc(var(--motion-second-width) * '+(clip.end-clip.time)/1000+')';node.style.top='calc(50% - 12px)';paintClipGroupColor(node,clip)}node.style.left='calc(var(--motion-second-width) * '+(ref.span.offset+(frame?.time??clip.time))/1000+')';node.title=(frame?keyRecordedContent(frame)+'\n':'')+ref.span.name+'／'+(ref.item?.label|| (ref.item?objectTitle(ref.item):'キャストバー'))+'／'+clip.name+'：'+seconds(frame?.time??clip.time)+'秒';paintGroupLane(node,ref,!!frame);node.onpointerdown=event=>foreignGroupAction(event,ref,clip,frame);node._motionForeignTrack=track;track.append(node);created.push(node)}
   for(const span of groupContext.spans){if(span.id===activeId)continue;const saved=cache.get(span.id);if(saved?.value===span.value&&saved.nodes.every(node=>node._motionForeignTrack?.isConnected)){for(const node of saved.nodes)if(!node.isConnected)node._motionForeignTrack.append(node);continue;}for(const node of saved?.nodes||[])node.remove();created=[];
    for(const clip of span.value.starts.filter(castClip))append({span},clip,null,castTrack);
    for(const unit of groupContext.units)for(const ref of unit.refs){if(ref.span.id!==span.id)continue;for(const clip of span.value.starts.filter(clip=>clip.objectId===ref.item.id))append(ref,clip,null,unit.track);for(const frame of span.value.tracks.get(ref.item.id)||[]){const motion=span.value.motions.get(ref.item.id)?.find(motion=>motion.id===frame.motionId),clip=span.value.starts.find(clip=>clip.id===motion?.startId);if(clip)append(ref,clip,frame,unit.track)}}cache.set(span.id,{value:span.value,nodes:created});
@@ -306,7 +345,7 @@
   button.onclick=()=>{
    if(!menu.hidden){closePhaseJump();return}if(!active||!groupContext||pointerDrag||timeDrag||timelineResize)return;
    closeSequenceMenu();closeSpeedMenu();closePlaylistMenu();document.dispatchEvent(new CustomEvent('menu-context-changing',{detail:{source:'sequence'}}));const editor=groupEditor,board=data;menu.replaceChildren();
-   groupContext.spans.forEach((span,index)=>{const item=createMenuAction({label:String(index+1).padStart(2,'0')+' '+span.name+(span.end?'':'（空・編集用1秒）'),onInvoke:()=>{closePhaseJump();if(!active||data!==board||groupEditor!==editor||pointerDrag||timeDrag)return;const next=groupContext?.spans.find(next=>next.id===span.id);if(!next)return;activateGroupPhase(next.id,0);syncTimelineScroll(next.offset/1000*pixelsPerSecond)}});item.dataset.phaseId=span.id;item.setAttribute('role','menuitemradio');setMenuChecked(item,span.id===data.pageSequenceIds[data.page]);menu.append(item)});
+   groupContext.spans.forEach((span,index)=>{const item=createMenuAction({label:String(index+1).padStart(2,'0')+' '+span.name+(span.end?'':'（空・編集用1秒）'),onInvoke:()=>{closePhaseJump();if(!active||data!==board||groupEditor!==editor||pointerDrag||timeDrag)return;const next=groupContext?.spans.find(next=>next.id===span.id);if(!next)return;clearKeysForTime();activateGroupPhase(next.id,0);syncTimelineScroll(next.offset/1000*pixelsPerSecond)}});item.dataset.phaseId=span.id;item.setAttribute('role','menuitemradio');setMenuChecked(item,span.id===data.pageSequenceIds[data.page]);menu.append(item)});
    addPhoneMenuClose(menu,closePhaseJump);setMenuOpen(menu,true,{trigger:button});const bounds=button.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(bounds.left,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(bounds.bottom+menu.offsetHeight<=innerHeight-8?bounds.bottom:bounds.top-menu.offsetHeight,innerHeight-menu.offsetHeight-8))+'px';
   };
   button.onkeydown=event=>{if(event.key==='ArrowDown'){event.preventDefault();if(menu.hidden)button.click();menu.querySelector('[aria-checked=true]')?.focus({preventScroll:true})}};
@@ -387,7 +426,7 @@
   const index=data.pageSequenceIds.indexOf(entry.phaseId);if(index<0){from.pop();updateHistoryButtons();notify('対象フェーズが削除されているため履歴を適用できません。');return}
   closeSequenceMenu();pausePlayback();rememberEditorView();rememberGroupView();const saved=mountedPhaseId===entry.phaseId&&groupEditor?.id===(entry.groupId||undefined)?captureEditorView():null;
   for(const phase of entry.phases){if(!data.pageSequenceIds.includes(phase.id))continue;const record=forward?phase.after:phase.before;if(!record)continue;const value=decodeDraft(record);drafts.set(phase.id,value);queueSequenceWrite(phase.id,record)}
-  if(entry.groupId){const key=groupRecordKey(entry.groupId),record=structuredClone(forward?entry.afterGroup:entry.beforeGroup);groupRecords.set(key,record);queueSequenceWrite(key,record)}
+  if(entry.groupId){const key=groupRecordKey(entry.groupId),record=structuredClone(forward?entry.afterGroup:entry.beforeGroup);record.collapsedTypes=(groupRecords.get(key)?.collapsedTypes||[]).slice();groupRecords.set(key,record);queueSequenceWrite(key,record)}
   from.pop();to.push(entry);groupHistories.clear();groupPreviewCache.clear();invalidatePlaybackRange();groupEditor=entry.groupId&&data.phaseGroups.some(group=>group.id===entry.groupId)?{id:entry.groupId,board:data,editPhaseId:entry.phaseId}:null;
   data.page=index;data.activePhaseGroup=null;selected=null;selectedIds=[];pickedItem=null;owner=page=null;refresh();if(saved)restoreEditorView(saved);updateHistoryButtons();scheduleBoardSave(true);notify((data.pageNames[index]||'フェーズ')+'の変更を'+(forward?'やり直しました':'元に戻しました'));return;
  }
@@ -425,7 +464,6 @@
 
  function readAppearanceDuration(input){return Math.round(Number(input.value)*1000/appearanceDurationParameter.step)*appearanceDurationParameter.step}
  function validAppearanceDuration(action,duration,time,end){return !!action?.duration&&Number.isInteger(duration)&&duration>=action.duration.min&&duration<=action.duration.max&&time+duration<=end}
- function writeAppearance(frame,action,duration){frame.visible=action.visible;if(action.duration)frame.appearance={type:action.type,duration};else delete frame.appearance}
  function appearanceOptionsMarkup(){return '<option value="mixed" disabled hidden>混在</option>'+Object.entries(appearanceActions).filter(([type])=>type!=='grow').map(([type,action])=>'<option value="'+type+'">'+action.label+'</option>').join('')}
  function updateAppearanceOptions(items,multiple=false){for(const option of view.visible.options){const action=appearanceAction(option.value),available=action&&items.every(item=>action.supports(item));setControlFlag(option,'hidden',option.value==='mixed'?!multiple:!available);setControlFlag(option,'disabled',!available)}}
 
@@ -584,7 +622,7 @@
   sequenceDb.onversionchange=()=>{sequenceDb.close();storageFailure=Error('保存先が更新されました。再読み込みしてください')};
   await sequenceTransaction('readonly',store=>{const request=store.openCursor(IDBKeyRange.bound(sequencePrefix,sequencePrefix+'\uffff'));request.onsuccess=()=>{const entry=request.result;if(entry){const id=String(entry.key).slice(sequencePrefix.length);storedSequences.set(id,entry.value);identitySaved.add(id);entry.continue()}}});storageReady=true;sequenceStatus('保存済み');
  }catch(error){storageFailure=error;console.warn('Sequence storage initialization failed',error)}scheduleRefresh()}
- const timelineZoomLevels=Object.freeze([.5,.75,1,1.25,1.5,1.75,2]);let pixelsPerSecond=100;
+ const timelineZoomLevels=Object.freeze([.25,.5,.75,1,1.25,1.5,1.75,2]);let pixelsPerSecond=100;
  const durationMs=300000,stepMs=100,playbackRates=Object.freeze([.5,1,1.5,2]);
  let timelineDurationMs=10000;
  let recordingBand=null,selectedBand=null;
@@ -622,13 +660,41 @@
  let coordinateGesture=null;
  let draft=null,pointerDrag=null,timeDrag=null,activeKey=null,pickedItem=null,playback=null,animationFrame=0,playbackRate=1;
  const selectedObjects=new Set();let objectAnchor=null;
- const selectedKeys=new Map();
- function clearKeySelection(){for(const item of selectedKeys.values())item.key.classList.remove('motion-key-selected');selectedKeys.clear()}
+ const selectedKeys=new Map();let keyAnchor=null;
+ function clearKeySelection(){for(const item of selectedKeys.values())item.key.classList.remove('motion-key-selected');selectedKeys.clear();keyAnchor=null}
  function pickKey(id,frame,key,additive=false){
-  if(additive&&selectedKeys.has(frame)){selectedKeys.delete(frame);key.classList.remove('motion-key-selected');const remaining=[...selectedKeys.values()].at(-1);if(remaining){selectObject(remaining.id,{preserveKeys:true});chooseFrameMotion(remaining.id,remaining.frame.time);setTime(remaining.frame.time)}else markActiveKey();return false}
+  if(additive&&selectedKeys.has(frame)){selectedKeys.delete(frame);key.classList.remove('motion-key-selected');if(keyAnchor?.frame===frame)keyAnchor=[...selectedKeys.values()].at(-1)||null;return false}
   if(!additive&&!selectedKeys.has(frame))clearKeySelection();
-  selectedKeys.set(frame,{id,frame,key});key.classList.add('motion-key-selected');return true;
+  const entry={id,frame,key};selectedKeys.set(frame,entry);key.classList.add('motion-key-selected');keyAnchor=entry;return true;
  }
+ // Selection belongs to keys; the head is a separate preview time. Only explicit
+ // time navigation clears keys, never internal repaint/commit/drag-follow calls.
+ function primaryKey(){return selectedKeyRecords().at(-1)||null}
+ function propertyTime(){return primaryKey()?.frame.time??draft.time}
+ function syncKeySelection(id=primaryKey()?.id){
+  if(!selectedKeys.size){if(pickedItem)showPosition(positionAt(pickedItem));markActiveKey();return}
+  selectObject(id,{preserveKeys:true,objectIds:new Set([...selectedKeys.values()].map(key=>key.id))});
+ }
+ function selectKeyInput(id,frame,key,event,{preserve=false}={}){
+  const additive=event.ctrlKey||event.metaKey;
+  if(event.shiftKey&&keyAnchor){
+   const anchor=keyAnchor,entries=objectSelectionEntries(),a=entries.findIndex(ids=>ids.includes(anchor.id)),b=entries.findIndex(ids=>ids.includes(id));
+   if(a>=0&&b>=0){
+    const ids=new Set(entries.slice(Math.min(a,b),Math.max(a,b)+1).flat()),lo=Math.min(anchor.frame.time,frame.time),hi=Math.max(anchor.frame.time,frame.time);
+    if(!additive)clearKeySelection();
+    for(const objectId of ids)for(const candidate of draft.tracks.get(objectId)||[]){const node=rows.get(objectId)?.markers.get(candidate.time);if(node&&!(node.classList.contains('motion-compact-secondary')&&node.closest('.motion-compact-collapsed'))&&candidate.time>=lo&&candidate.time<=hi){selectedKeys.set(candidate,{id:objectId,frame:candidate,key:node});node.classList.add('motion-key-selected')}}
+    // Keep the endpoint last as the property/time reference, but retain origin.
+    if(selectedKeys.has(frame)){const entry=selectedKeys.get(frame);selectedKeys.delete(frame);selectedKeys.set(frame,entry)}keyAnchor=anchor;syncKeySelection(id);return;
+   }
+  }
+  if(event.shiftKey&&!keyAnchor){if(!additive)clearKeySelection();pickKey(id,frame,key,true)}
+  else if(additive)pickKey(id,frame,key,true);
+  else if(!preserve){clearKeySelection();pickKey(id,frame,key)}
+  else{const entry=selectedKeys.get(frame);selectedKeys.delete(frame);selectedKeys.set(frame,entry)}
+  syncKeySelection(selectedKeys.has(frame)?id:undefined);
+  if(!additive&&!event.shiftKey){chooseFrameMotion(id,frame.time);setTime(frame.time)}
+ }
+ function clearKeysForTime(){if(selectedKeys.size){clearKeySelection();markActiveKey()}}
  const seconds=time=>(time/1000).toFixed(1),rounded=value=>Math.round(value*100)/100;
  const validGroupColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
  const bandColor=()=> 'var(--workspace-content-ink,var(--blue,#4769b3))';
@@ -667,16 +733,16 @@
  }
  function renameClip(){
   const group=draft?.starts.find(group=>group.id===selectedBand);if(selectedClipRecords().length!==1||!group||playback||pointerDrag||timeDrag)return;closeSequenceMenu();
-  if(!castClip(group)){view.bandName.focus({preventScroll:true});view.bandName.select();return}
   clipNameEdit?.finish(false);const button=view.startButtons.get(group.id);if(!button)return;
   const context=draft,board=data,list=button.closest('.motion-track-viewport'),bounds=button.getBoundingClientRect(),viewport=list.getBoundingClientRect(),width=Math.min(240,viewport.width-8);
   button.classList.add('motion-clip-renaming');
-  const edit=beginListNameEdit({row:button,list,value:group.name,label:'技名',inputClass:'motion-clip-name-input',onFinish(commit,name){
+  const edit=beginListNameEdit({row:button,list,value:group.name,label:castClip(group)?'技名':'クリップ名',inputClass:'motion-clip-name-input',onFinish(commit,name){
    clipNameEdit=null;button.classList.remove('renaming','motion-clip-renaming');
    if(commit&&active&&board===data&&context===draft&&draft.starts.includes(group)&&name&&name!==group.name){group.name=name;updateStartViews(true);updateBandProperties(true)}
    if(button.isConnected)button.focus({preventScroll:true});
   }});
-  edit.input.maxLength=80;edit.input.style.width=width+'px';edit.input.style.left=Math.min(0,viewport.right-bounds.left-width-4)+'px';clipNameEdit=edit;
+  edit.input.maxLength=80;edit.input.style.width=width+'px';edit.input.style.left=Math.min(0,viewport.right-bounds.left-width-4)+'px';
+  const height=edit.input.getBoundingClientRect().height,center=Math.max(viewport.top+height/2,Math.min(viewport.bottom-height/2,bounds.top+bounds.height/2));edit.input.style.top=(center-bounds.top-button.clientTop)+'px';clipNameEdit=edit;
  }
  function selectRecordingBand(group,{inspect=false,additive=false,preserveSelection=false}={}){
   if(!group)return;recordingBand=group.id;view.root.style.setProperty('--motion-cursor-color',bandColor(group));
@@ -711,14 +777,14 @@
  function pointInside(event,bounds){return !!event&&event.clientX>=bounds.left&&event.clientX<=bounds.right&&event.clientY>=bounds.top&&event.clientY<=bounds.bottom}
  function clipDragInsideRow(gesture,event){const row=gesture.surface.parentElement.getBoundingClientRect(),list=(gesture.group&&castClip(gesture.group)?view.castRows:(gesture.surface.closest('.motion-row-section')||view.timelineScroll)).getBoundingClientRect();return !!event&&event.clientX>=row.left&&event.clientY>=Math.max(row.top,list.top)&&event.clientY<=Math.min(row.bottom,list.bottom)}
  function restoreClipGesture(gesture){if(gesture.edge==='move')moveClipSet(gesture.groups,-gesture.applied,{restore:true});else resizeClipSet(gesture.groups,gesture.edge,-gesture.applied,{restore:true});gesture.applied=0}
- function resizeClipSet(groups,edge,delta,{restore=false,end=null}={}){
+ function resizeClipSet(groups,edge,delta,{restore=false,end=null,validateOnly=false}={}){
   const changes=groups.map(group=>({...group,time:edge==='left'?group.time+delta:group.time,end:edge==='right'?(end??group.end+delta):group.end}));
   if(changes.some((next,i)=>next.time<0||next.end>durationMs||next.end-next.time<stepMs||lastBandKey(groups[i])+(edge==='left'?delta:0)>next.end))return false;
-  if(!restore&&!clipRangesValid(changes)){reportClipOverlap();return false}
-  const ids=new Set(groups.map(group=>group.id));if(edge==='left'&&!shiftRecords((id,frame)=>ids.has(groupFor(frameMotion(id,frame))?.id),delta))return false;
+  if(!restore&&!clipRangesValid(changes)){if(!validateOnly)reportClipOverlap();return false}
+  const ids=new Set(groups.map(group=>group.id));if(edge==='left'&&!shiftRecords((id,frame)=>ids.has(groupFor(frameMotion(id,frame))?.id),delta,{validateOnly}))return false;if(validateOnly)return true;
   for(let i=0;i<groups.length;i++){groups[i].time=changes[i].time;groups[i].end=changes[i].end}return true;
  }
- function moveClipSet(groups,delta,{restore=false}={}){if(!delta)return true;const ids=new Set(groups.map(group=>group.id)),next=groups.map(group=>({...group,time:group.time+delta,end:group.end+delta}));if(!restore&&!clipRangesValid(next)){reportClipOverlap();return false}if(groups.some(group=>group.time+delta<0||group.end+delta>(groupContext?.spans.find(span=>span.index===data.page)?.length??durationMs))||!shiftRecords((id,frame)=>ids.has(groupFor(frameMotion(id,frame))?.id),delta))return false;for(const group of groups){group.time+=delta;group.end+=delta}return true}
+ function moveClipSet(groups,delta,{restore=false,validateOnly=false}={}){if(!delta)return true;const ids=new Set(groups.map(group=>group.id)),next=groups.map(group=>({...group,time:group.time+delta,end:group.end+delta}));if(!restore&&!clipRangesValid(next)){if(!validateOnly)reportClipOverlap();return false}if(groups.some(group=>group.time+delta<0||group.end+delta>(groupContext?.spans.find(span=>span.index===data.page)?.length??durationMs))||!shiftRecords((id,frame)=>ids.has(groupFor(frameMotion(id,frame))?.id),delta,{validateOnly}))return false;if(validateOnly)return true;for(const group of groups){group.time+=delta;group.end+=delta}return true}
  function setClipGroupColor(value,picker=null){
   if(!active||playback||pointerDrag||timeDrag)return;
   const selection=clipPropertySelection(),group=selection?.primary;
@@ -793,25 +859,26 @@
  }
  function rebuildRegions(objectIds=null){
   invalidatePlaybackRange();
-  for(const [id,row]of rows){if(objectIds&&!objectIds.has(id))continue;for(const group of draft.starts.filter(group=>group.objectId===id).sort((a,b)=>a.time-b.time||a.id.localeCompare(b.id))){const button=view.startButtons.get(group.id);if(button){paintClipGroupColor(button,group);placeMarker(button,group.time);button.style.setProperty('--motion-band-color',bandColor(group));button.style.width='calc(var(--motion-second-width,100px) * '+((group.end-group.time)/1000)+')';paintGroupLane(button,row.ref);button.title=(groupContext?(data.pageNames[data.page]+'／'):'')+group.name+'：'+seconds(group.time)+'〜'+seconds(group.end)+'秒'+(group.clipGroupId?'／グループ':'')+'（中央：キーごと移動／左端：開始変更／右端：終了変更）';button.setAttribute('aria-label',button.title);button.querySelector('.motion-clip-name').textContent=group.name}}
+  for(const [id,row]of rows){if(objectIds&&!objectIds.has(id))continue;for(const group of draft.starts.filter(group=>group.objectId===id).sort((a,b)=>a.time-b.time||a.id.localeCompare(b.id))){const button=view.startButtons.get(group.id);if(button){paintClipGroupColor(button,group);placeMarker(button,group.time);button.style.setProperty('--motion-band-color',bandColor(group));button.style.width='calc(var(--motion-second-width,100px) * '+((group.end-group.time)/1000)+')';paintGroupLane(button,row.ref);button.title=(groupContext?(data.pageNames[data.page]+'／'):'')+group.name+'：'+seconds(group.time)+'〜'+seconds(group.end)+'秒'+(group.clipGroupId?'／グループ':'')+'（中央：キーごと移動／左端：開始変更／右端：終了変更／Alt：吸着解除）';button.setAttribute('aria-label',button.title);button.querySelector('.motion-clip-name').textContent=group.name}}
    for(const key of row.markers.values())paintGroupLane(key,row.ref,true);
   }
   updateClipSelection();
  }
  function reportStartError(message=''){view.startError.textContent=message}
- function updateStartViews(save=false){
+ function updateStartViews(save=false,time=draft.time){
   growTimelineToClips();
   for(const row of rows.values())for(const [time,button]of row.markers)describeMarker(button,row,time);
 
   rebuildRegions();
-  setTime(draft.time,{snap:false});
+  setTime(time,{snap:false});
   updateBandProperties();
   if(save)persistDraft();
  }
 
- function shiftRecords(matches,delta){
+ function shiftRecords(matches,delta,{validateOnly=false}={}){
   const changed=[];
-  for(const [id,frames]of draft.tracks){if(!frames.some(frame=>matches(id,frame)))continue;const times=new Set();for(const frame of frames){const time=frame.time+(matches(id,frame)?delta:0);if(time<0||time+effectDuration(frame)>durationMs||times.has(time)){reportStartError('◆が重なるか5分を超えるため変更できません。');return false}times.add(time);if(matches(id,frame))changed.push({id,frame,old:frame.time,time,button:rows.get(id)?.markers.get(frame.time)})}}
+  for(const [id,frames]of draft.tracks){if(!frames.some(frame=>matches(id,frame)))continue;const times=new Set();for(const frame of frames){const time=frame.time+(matches(id,frame)?delta:0);if(time<0||time+effectDuration(frame)>durationMs||times.has(time)){if(!validateOnly)reportStartError('◆が重なるか5分を超えるため変更できません。');return false}times.add(time);if(matches(id,frame))changed.push({id,frame,old:frame.time,time,button:rows.get(id)?.markers.get(frame.time)})}}
+  if(validateOnly)return true;
   for(const record of changed)rows.get(record.id)?.markers.delete(record.old);
   for(const {id,frame,time,button}of changed){frame.time=time;if(button)rows.get(id).markers.set(time,button)}
   for(const id of new Set(changed.map(record=>record.id)))draft.tracks.get(id).sort((a,b)=>a.time-b.time);reportStartError();return true;
@@ -826,18 +893,26 @@
  }
  // Pure preflight, shared by individual edits and atomic multi-object edits.
  function recordingPlan(id,time,requiredDuration=0){
-  const existing=draft.tracks.get(id)?.find(frame=>frame.time===time),target=existing?groupFor(frameMotion(id,existing)):recordingClipAt(id,time),clip=target||{objectId:id,time,end:time+1000},needed=Math.max(requiredDuration||0,existing?effectDuration(existing):0);
+  const existing=draft.tracks.get(id)?.find(frame=>frame.time===time),target=existing?groupFor(frameMotion(id,existing)):recordingClipAt(id,time),needed=Math.max(requiredDuration||0,existing?effectDuration(existing):0),clip=target||{objectId:id,time,end:time+Math.max(1000,Math.ceil(needed/stepMs)*stepMs)};
   let error=null;
-  if(time<0||clip.end>durationMs)error='クリップを作成できません。1秒のクリップが0～300秒の範囲に収まる時刻を選んでください。';
-  else if(!target&&draft.starts.some(other=>other.objectId===id&&clip.time<other.end&&other.time<clip.end))error='1秒のクリップが既存のクリップと重なるため、変更できません。時刻を変えるか、既存のクリップを調整してください。';
+  if(time<0||clip.end>durationMs)error='必要な長さのクリップが0～300秒の範囲に収まらないため、変更できません。';
+  else if(!target&&draft.starts.some(other=>other.objectId===id&&clip.time<other.end&&other.time<clip.end))error='必要な長さのクリップが既存のクリップと重なるため、変更できません。時刻を変えるか、既存のクリップを調整してください。';
   else if(!inBand(clip,time)||time+needed>clip.end)error='エフェクトの所要時間がクリップに収まりません。先にクリップを追加・延長するか、所要時間を短くしてください。';
   return {target,clip,error};
  }
  function recordAt(id,time,requiredDuration=null,renderNewClip=true){
   const plan=recordingPlan(id,time,requiredDuration);if(plan.error){reportStartError(plan.error);notify(plan.error);return null}
-  let target=plan.target;if(!target){target=createObjectClip(id,time,time+1000);if(!target)return null;if(renderNewClip)renderStarts()}
+  let target=plan.target;if(!target){target=createObjectClip(id,time,plan.clip.end);if(!target)return null;if(renderNewClip)renderStarts()}
   let frames=draft.tracks.get(id);if(!frames){frames=[];draft.tracks.set(id,frames)}let frame=frames.find(frame=>frame.time===time);const motion=ensureMotion(id,target);draft.activeMotions.set(id,motion.id);recordingBand=target.id;
   if(!frame){frame={time,motionId:motion.id};frames.push(frame);frames.sort((a,b)=>a.time-b.time)}reportStartError();return frame;
+ }
+ // Validate the complete edit before creating clips or writing any key attributes.
+ function commitKeyChanges(changes){
+  if(!changes.length){markActiveKey();return false}
+  for(const change of changes){const existing=draft.tracks.get(change.id)?.find(frame=>frame.time===change.time),proposal={...existing,time:change.time,...change.patch};change.needed=effectDuration(proposal);const plan=recordingPlan(change.id,change.time,change.needed);if(plan.error){reportStartError(plan.error);notify(plan.error);markActiveKey();return false}}
+  setHistoryTarget('sequence');sequenceHistory();
+  for(const change of changes){const frame=recordAt(change.id,change.time,change.needed,false);for(const [key,value]of Object.entries(change.patch)){if(value===undefined)delete frame[key];else frame[key]=value}if(positionFrame(frame)&&!draft.bases.has(change.id)){const item=sequenceObjects(current()).find(item=>item.id===change.id);draft.bases.set(change.id,{x:item.x,y:item.y})}}
+  renderStarts();for(const change of changes)renderMarker(change.id,change.time);reportStartError();rebuildRegions();setTime(draft.time,{snap:false});persistDraft();return true;
  }
  function renderStarts(){
   clipNameEdit?.finish(false);
@@ -852,7 +927,7 @@
    if(group.clipGroupId){const mark=document.createElement('span');mark.className='motion-clip-group-mark';mark.setAttribute('aria-hidden','true');mark.innerHTML='<svg viewBox="0 0 20 20"><path d="M2 3h10v9H2zM8 8h10v9H8z"/></svg>';button.append(mark)}
    button.onpointerdown=event=>{if(!active||playback||pointerDrag||timeDrag||event.button!==0||event.isPrimary===false)return;event.preventDefault();event.stopPropagation();const additive=event.ctrlKey||event.metaKey||event.shiftKey,edge=event.target.dataset.bandEdge||'move';if(additive){selectRecordingBand(group,{inspect:true,additive:true});return}selectRecordingBand(group,{inspect:true,preserveSelection:selectedClips.has(group.id)});const bounds=row.track.getBoundingClientRect(),groups=draft.starts.filter(item=>selectedClips.has(item.id));timeDrag={pointerId:event.pointerId,surface:row.track,left:bounds.left,width:bounds.width,startX:event.clientX,startY:event.clientY,startTime:draft.time,owner:data,page:current(),moved:false,group,groups,edge,startScroll:view.horizontal.scrollLeft,applied:0,originalStart:group.time,originalEnd:group.end};for(const item of groups)view.startButtons.get(item.id)?.classList.add('motion-band-dragging');row.track.setPointerCapture(event.pointerId)};
    button.onclick=event=>{if(event.detail===0&&!playback&&!pointerDrag&&!timeDrag)selectRecordingBand(group,{inspect:true,additive:event.ctrlKey||event.metaKey||event.shiftKey})};
-   button.onkeydown=event=>{if(!['ArrowLeft','ArrowRight'].includes(event.key)||playback||pointerDrag||timeDrag)return;event.preventDefault();event.stopPropagation();if(!selectedClips.has(group.id))selectRecordingBand(group,{inspect:true});if(moveClipSet(draft.starts.filter(item=>selectedClips.has(item.id)),event.key==='ArrowLeft'?-stepMs:stepMs))updateStartViews(true)};
+
    row.track.append(button);view.startButtons.set(group.id,button);view.startControls.push(button);
   }
   rebuildRegions();renderGroupForeign();
@@ -925,13 +1000,13 @@
   updateAppearanceOptions(pickedItem?[pickedItem]:[]);
   if(pickedItem)setObjectPropertyName(pickedItem);
   if(!pickedItem){setControlFlag(view.appearanceFields,'hidden',true);view.appearanceContext=null;return}
-  let frame=null,latest=null;for(const key of draft.tracks.get(picked)||[]){if(key.time>draft.time)break;if(key.time===draft.time)frame=key;if(typeof key.visible==='boolean')latest=key}
-  const running=latest?.appearance&&draft.time<latest.time+appearanceEffectDuration(latest)?latest:null,type=frame?.appearance?.type||running?.appearance?.type;
-  setControlFlag(view.visible,'value',type||((typeof frame?.visible==='boolean'?frame.visible:visibleAt(pickedItem))?'show':'hide'));
-  const timed=!!appearanceAction(type)?.duration;setControlFlag(view.appearanceFields,'hidden',false);setControlFlag(view.appearanceDurationRow,'hidden',false);setControlFlag(view.appearanceDuration,'placeholder',timed?'':'—');setControlFlag(view.appearanceDuration,'disabled',!timed||!frame?.appearance||!!playback||!!pointerDrag||!!timeDrag);
+  const time=propertyTime();let frame=null,latest=null;for(const key of draft.tracks.get(picked)||[]){if(key.time>time)break;if(key.time===time)frame=key;if(typeof key.visible==='boolean')latest=key}
+  const running=latest?.appearance&&time<latest.time+appearanceEffectDuration(latest)?latest:null,type=frame?.appearance?.type||running?.appearance?.type;
+  setControlFlag(view.visible,'value',type||((typeof frame?.visible==='boolean'?frame.visible:visibleAt(pickedItem,time))?'show':'hide'));
+  const timed=!!appearanceAction(type)?.duration;setControlFlag(view.appearanceFields,'hidden',false);setControlFlag(view.appearanceDurationRow,'hidden',false);setControlFlag(view.appearanceDuration,'placeholder',timed?'':'—');setControlFlag(view.appearanceDuration,'disabled',!timed||!!playback||!!pointerDrag||!!timeDrag);
   view.appearanceDefault=!frame?.appearance&&!running?.appearance;
-  const group=frame?groupFor(frameMotion(picked,frame)):draft.starts.find(group=>group.id===recordingBand),initial=Math.max(appearanceDurationParameter.min,Math.min(appearanceDurationParameter.defaultValue,(group?.end||durationMs)-draft.time));
-  const context=picked+':'+draft.time;
+  const group=frame?groupFor(frameMotion(picked,frame)):draft.starts.find(group=>group.id===recordingBand),initial=Math.max(appearanceDurationParameter.min,Math.min(appearanceDurationParameter.defaultValue,(group?.end||durationMs)-time));
+  const context=picked+':'+time;
   if(force||view.appearanceContext!==context||document.activeElement!==view.appearanceDuration)setControlFlag(view.appearanceDuration,'value',timed?String((frame?.appearance?.duration||running?.appearance?.duration||initial)/1000):'');
   view.appearanceContext=context;
  }
@@ -939,44 +1014,43 @@
   const control=createPropertyNumberField({label,unit,rangeId:'motion'+key+'Range',numberId:'motion'+key+'Spin',valueId:'motion'+key+'Value',value:min,min,max,step,className:'field motion-sequence-number',linkLabel:true});parent.append(control.field);control.unitNode=control.label.lastChild;if(control.unitNode.nodeType!==Node.TEXT_NODE){control.unitNode=document.createTextNode('');control.label.append(control.unitNode)}
   const mirror=input=>{if(input.disabled)return;if(input===control.range)setControlFlag(control.number,'value',input.value);else if(input.value!=='')setControlFlag(control.range,'value',input.value);setSequenceText(control.value,input.value||'—')};
   control.range.addEventListener('input',()=>mirror(control.range));control.number.addEventListener('input',()=>mirror(control.number));
-  bindPropertyEditSession([control.range],{onInput:()=>{},onFinish:()=>{if(!control.range.disabled)onCommit()},onCancel:()=>markActiveKey(),keyboard:true});
-  bindPropertyTextCommit(control.number,{onCommit:()=>{if(!control.number.disabled)onCommit()},restoreOnEscape:()=>{markActiveKey();return control.number.value}});return control;
+  const cancel=()=>{updateAppearanceControls(true);updateTransformControls(true);markActiveKey()};
+  bindPropertyEditSession([control.range],{onInput:()=>{},onFinish:()=>{if(!control.range.disabled)onCommit()},onCancel:cancel,keyboard:true});
+  bindPropertyTextCommit(control.number,{onCommit:()=>{if(!control.number.disabled)onCommit()},restoreOnEscape:()=>{cancel();return control.number.value}});return control;
  }
  function syncSequenceNumber(control){
   const input=control.number;setControlFlag(control.range,'disabled',input.disabled);for(const key of ['min','max','step'])setControlFlag(control.range,key,key==='max'&&control.rangeMaximum!==undefined?String(control.rangeMaximum):input[key]);setControlFlag(control.range,'value',input.value||input.min);setSequenceText(control.value,input.value||input.placeholder||'—');
  }
  function transformRecords(){
-  const keys=selectedKeyRecords();if(keys.length>1)return keys;
+  const keys=selectedKeyRecords();if(keys.length)return keys;
   return [...selectedObjects].map(id=>{const frames=draft.tracks.get(id)||[],exact=frames.find(frame=>frame.time===draft.time),latest=frames.filter(frame=>frame.time<=draft.time&&frame.effects?.length).at(-1);return {id,frame:exact||{time:draft.time,...(latest?{effects:latest.effects}:{})}}});
  }
- function updateTransformControls(){
+ function updateTransformControls(force=false){
   if(!view.effectType)return;const records=transformRecords(),items=new Map(sequenceObjects(current()).map(item=>[item.id,item])),blocked=!!playback||!!pointerDrag||!!timeDrag,types=records.map(record=>record.frame.effects?.[0]?.type||'none'),type=types.every(type=>type===types[0])?types[0]||'none':'mixed',action=transformActions[type],allEditable=records.length>0&&records.every(record=>transformSupported(items.get(record.id)));
   setControlFlag(view.effectType,'value',type);setControlFlag(view.effectType,'disabled',blocked||!allEditable);setControlFlag(view.effectType.querySelector('[value=mixed]'),'hidden',type!=='mixed');view.effectType.title=allEditable?'':'接続中の線の大きさと向きは接続先で決まります。';
-  const effects=records.map(record=>record.frame.effects?.find(effect=>effect.type===type)),same=field=>effects.length&&effects.every(effect=>effect&&effect[field]===effects[0]?.[field]),disabled=blocked||!allEditable||!action||records.some(({id,frame})=>!draft.tracks.get(id)?.includes(frame));
+  const effects=records.map(record=>record.frame.effects?.find(effect=>effect.type===type)),same=field=>effects.length&&effects.every(effect=>effect&&effect[field]===effects[0]?.[field]),disabled=blocked||!allEditable||!action;
   const label=action?.parameter||'設定値',unit=action?.unit||'';if(view.effectValueControl.label.firstChild.nodeValue!==label+'：')view.effectValueControl.label.firstChild.nodeValue=label+'：';if(view.effectValueControl.unitNode.nodeValue!==unit)view.effectValueControl.unitNode.nodeValue=unit;
   for(const control of [view.effectValueControl.range,view.effectValue]){for(const [key,value]of Object.entries({min:action?.min??0,max:action?.max??400,step:1}))setControlFlag(control,key,String(value));if(control.getAttribute('aria-label')!==label)control.setAttribute('aria-label',label)}
   setControlFlag(view.effectDuration,'min',String((action?.minimumDuration??100)/1000));
-  for(const [input,field]of [[view.effectValue,'value'],[view.effectDuration,'duration']]){setControlFlag(input,'disabled',disabled);setControlFlag(input,'placeholder',!action?'—':same(field)?'':'混在');if(document.activeElement!==input||disabled)setControlFlag(input,'value',action&&same(field)?String(field==='duration'?effects[0][field]/1000:effects[0][field]):'')}
-  const ends=records.map(({id,frame})=>{const clip=frameMotion(id,frame)?groupFor(frameMotion(id,frame)):recordingClipAt(id,frame.time);return (clip?.end??Math.min(durationMs,frame.time+1000))-frame.time});view.effectDurationControl.rangeMaximum=Math.max((action?.minimumDuration??100)/1000,Math.min(60,...ends.map(end=>end/1000)));view.appearanceDurationControl.rangeMaximum=Math.max(.1,view.effectDurationControl.rangeMaximum);
+  for(const [input,field]of [[view.effectValue,'value'],[view.effectDuration,'duration']]){setControlFlag(input,'disabled',disabled);setControlFlag(input,'placeholder',!action?'—':same(field)?'':'混在');if(force||document.activeElement!==input||disabled)setControlFlag(input,'value',action&&same(field)?String(field==='duration'?effects[0][field]/1000:effects[0][field]):'')}
+  const ends=records.map(({id,frame})=>{const clip=frameMotion(id,frame)?groupFor(frameMotion(id,frame)):recordingClipAt(id,frame.time);return (clip?.end??durationMs)-frame.time});view.effectDurationControl.rangeMaximum=Math.max((action?.minimumDuration??100)/1000,Math.min(60,...ends.map(end=>end/1000)));view.appearanceDurationControl.rangeMaximum=Math.max(.1,view.effectDurationControl.rangeMaximum);
   syncSequenceNumber(view.effectValueControl);syncSequenceNumber(view.effectDurationControl);syncSequenceNumber(view.appearanceDurationControl);
  }
  function changeTransform(kind='type'){
   if(!active||playback||pointerDrag||timeDrag||view.effectType.disabled||kind!=='type'&&(kind==='value'?view.effectValue:view.effectDuration).disabled)return;
   const type=view.effectType.value,action=transformActions[type],records=transformRecords(),items=new Map(sequenceObjects(current()).map(item=>[item.id,item])),changes=[];if(type!=='none'&&!action)return;
-  for(const {id,frame:source}of records){if(!transformSupported(items.get(id)))return;const existing=draft.tracks.get(id)?.find(frame=>frame.time===source.time),old=existing?.effects?.[0];if(type==='none'&&!old)continue;
+  for(const {id,frame:source}of records){if(!transformSupported(items.get(id)))return;const existing=draft.tracks.get(id)?.find(frame=>frame.time===source.time),old=existing?.effects?.[0]||source.effects?.[0];if(type==='none'&&!existing?.effects?.length||kind==='type'&&(old?.type||'none')===type||kind==='value'&&old?.value===Number(view.effectValue.value)||kind==='duration'&&old?.duration===Math.round(Number(view.effectDuration.value)*1000))continue;
    let group=existing?groupFor(frameMotion(id,existing)):recordingClipAt(id,source.time);const duration=kind==='type'?Math.max(action?.minimumDuration??100,Math.min(1000,(group?.end??source.time+1000)-source.time)):kind==='duration'?Math.round(Number(view.effectDuration.value)*1000):old?.duration,value=kind==='type'?action?.initial:kind==='value'?Number(view.effectValue.value):old?.value,effect=action?{type,value,duration,...(old?.type===type&&old.from!==undefined?{from:old.from}:{})}:null;
-   const proposal={...source,...existing};if(effect)proposal.effects=[effect];else delete proposal.effects;
+   const proposal={...existing,time:source.time};if(effect)proposal.effects=[effect];else delete proposal.effects;
    const needed=effectDuration(proposal),plan=recordingPlan(id,source.time,needed);if(plan.error){reportStartError(plan.error);notify(plan.error);markActiveKey();return}group=plan.clip;
    try{if(kind==='duration'&&view.effectDuration.value===''||kind==='value'&&view.effectValue.value==='')throw Error('設定値と所要時間を入力してください。');validateTransformEffects(proposal,group.end);if(!inBand(group,source.time)||source.time+needed>group.end||source.time<0||group.end>durationMs)throw Error('エフェクトがクリップ内に収まる所要時間を指定してください。')}catch(error){notify(error.message);markActiveKey();return}
-   changes.push({id,time:source.time,effect,needed});
+   changes.push({id,time:source.time,patch:{effects:effect?[effect]:undefined}});
   }
-  if(!changes.length){markActiveKey();return}
-  for(const change of changes){const frame=recordAt(change.id,change.time,change.needed,false);if(change.effect)frame.effects=[change.effect];else delete frame.effects;renderMarker(change.id,change.time)}
-  renderStarts();setTime(draft.time,{snap:false});rebuildRegions();persistDraft();
+  commitKeyChanges(changes);
  }
  function paintState(item){
   paintPosition(item.id,positionAt(item));const node=objects.get(item.id);if(!node)return;
-  const state=appearanceAt(item),transform=transformAt(item),ghost=!playback&&selectedObjects.has(item.id)&&(!state.visible||state.opacity<=.001||state.scale*transform.scale<=.001),wasGhost=node.classList.contains('motion-object-ghost');
+  const state=appearanceAt(item),transform=transformAt(item),ghost=!playback&&(selectedKeys.size?item.id===picked:selectedObjects.has(item.id))&&(!state.visible||state.opacity<=.001||state.scale*transform.scale<=.001),wasGhost=node.classList.contains('motion-object-ghost');
   if(ghost!==wasGhost){node.classList.toggle('motion-object-ghost',ghost);if(ghost){node.dataset.motionGhostTitle=node.getAttribute('title')||'';node.title='非表示中（編集用の確認表示）'}else{if(node.dataset.motionGhostTitle)node.title=node.dataset.motionGhostTitle;else node.removeAttribute('title');delete node.dataset.motionGhostTitle}}
   const display=ghost?(node.dataset.motionDisplay==='none'?'block':node.dataset.motionDisplay):state.visible?node.dataset.motionDisplay:'none';if(node.style.display!==display)node.style.setProperty('display',display,'important');
   const combined=state.scale*transform.scale,sampleScale=ghost&&combined<=.001?1:combined,scale=String(sampleScale),rotation=String(transform.rotation);if(node.dataset.motionScale!==scale||node.dataset.motionRotation!==rotation){node.style.transform=node.dataset.motionTransform+(transform.rotation?' rotate('+rotation+'deg)':'')+(sampleScale===1?'':' scale('+scale+')');node.dataset.motionScale=scale;node.dataset.motionRotation=rotation}
@@ -1010,26 +1084,30 @@
    const type=durationOnly?frame.appearance?.type:action,definition=appearanceAction(type),timed=!!definition?.duration;
    if(!definition||!definition.supports(items.get(id)))return;
    const nextDuration=timed?(durationOnly?duration:explicit?duration:appearanceEffectDuration(frame)||defaultEffectDuration(type)):0;
+   if(keyAppearance(frame)===type&&(!timed||frame.appearance?.duration===nextDuration))continue;
    const existing=draft.tracks.get(id)?.find(key=>key.time===frame.time);
    let group=existing?groupFor(frameMotion(id,existing)):createKeys?draft.starts.find(clip=>clip.objectId===id&&inBand(clip,frame.time)):groupFor(frameMotion(id,frame));
    if(createKeys){const plan=recordingPlan(id,frame.time,nextDuration);if(plan.error){reportStartError(plan.error);notify(plan.error);updateAppearanceControls(true);return}group=plan.clip;}
    if(!group||timed&&(durationOnly&&!explicit||!validAppearanceDuration(definition,nextDuration,frame.time,group.end))||!inBand(group,frame.time+nextDuration)){const message='選択した対象のエフェクトがクリップ内に収まる所要時間を指定してください。';reportStartError(message);notify(message);updateAppearanceControls(true);return}
-   changes.push({id,frame,type,duration:nextDuration});
+   changes.push({id,time:frame.time,patch:{visible:definition.visible,appearance:timed?{type,duration:nextDuration}:undefined}});
   }
-  for(const change of changes){const {id,type,duration}=change;let frame=change.frame;if(createKeys){recordingBand=null;frame=recordAt(id,frame.time,duration,false)}writeAppearance(frame,appearanceAction(type),duration);if(createKeys)renderMarker(id,frame.time);describeMarker(rows.get(id).markers.get(frame.time),rows.get(id),frame.time)}
-  if(createKeys)renderStarts();reportStartError();setTime(draft.time,{snap:false});updateAppearanceControls(true);rebuildRegions();persistDraft();
+  commitKeyChanges(changes);updateAppearanceControls(true);
  }
  function changeVisibility(event){
   if(!active||!pickedItem||playback||pointerDrag||timeDrag||event?.target===view.appearanceDuration&&view.appearanceDuration.disabled)return;
-  const keys=selectedKeyRecords();if(keys.length>1){changeAppearanceRecords(keys,event?.target===view.appearanceDuration);return}
+  const keys=selectedKeyRecords();if(keys.length){changeAppearanceRecords(keys,event?.target===view.appearanceDuration);return}
   if(selectedObjects.size>1){changeAppearanceRecords(objectAppearanceRecords(),event?.target===view.appearanceDuration,true);return}
-  const action=view.visible.value,definition=appearanceAction(action),timed=!!definition?.duration,durationOnly=event?.target===view.appearanceDuration,explicit=view.appearanceDuration.value!=='',clip=recordingClipAt(picked,draft.time),initial=Math.max(appearanceDurationParameter.min,Math.min(defaultEffectDuration(action),(clip?.end||durationMs)-draft.time)),duration=timed?(!durationOnly&&view.appearanceDefault&&definition.defaultOnSelect?defaultEffectDuration(action):!durationOnly&&!explicit?initial:readAppearanceDuration(view.appearanceDuration)):0;
-  if(!definition||!definition.supports(pickedItem))return;
-  setTime(draft.time);
-  const group=recordingClipAt(picked,draft.time);
-  if(timed&&(durationOnly&&!explicit||!validAppearanceDuration(definition,duration,draft.time,group?.end??durationMs))){const message='エフェクトが区間内に収まる時間を指定してください。';reportStartError(message);notify(message);updateAppearanceControls(true);return}
-  const frame=recordAt(picked,draft.time,duration);if(!frame){setTime(draft.time);updateAppearanceControls(true);return}writeAppearance(frame,definition,duration);
-  reportStartError();renderMarker(picked,draft.time);describeMarker(rows.get(picked).markers.get(draft.time),rows.get(picked),draft.time);setTime(draft.time,{snap:false});updateAppearanceControls(true);rebuildRegions();persistDraft();
+  changeAppearanceRecords(objectAppearanceRecords(),event?.target===view.appearanceDuration,true);
+ }
+ function moveMethodRecords(){
+  const keys=selectedKeyRecords();if(keys.length)return keys;
+  return [...selectedObjects].map(id=>({id,frame:draft.tracks.get(id)?.find(frame=>frame.time===draft.time)||{time:draft.time}}));
+ }
+ function changeMoveMethod(){
+  if(!active||view.moveMethod.disabled||playback||pointerDrag||timeDrag)return;
+  const method=view.moveMethod.value,records=moveMethodRecords(),changes=[];if(!['linear','in','out','in-out'].includes(method))return;
+  for(const {id,frame}of records){const item=sequenceObjects(current()).find(item=>item.id===id);if(positionPasteTarget(id).error)return;if((frame.moveMethod||'linear')===method)continue;const point=positionFrame(frame)?{x:frame.x,y:frame.y}:positionAt(item,frame.time);changes.push({id,time:frame.time,patch:{x:point.x,y:point.y,moveMethod:method==='linear'?undefined:method}})}
+  commitKeyChanges(changes);
  }
  function moveKeyRecords(gesture,proposal){
   for(const item of proposal.records)rows.get(item.id).markers.delete(item.originalTime);
@@ -1039,34 +1117,49 @@
  }
  function changeKeyTime(){
   if(!active||!pickedItem||!activeKey||playback||pointerDrag||timeDrag)return;
-  const frame=draft.tracks.get(picked)?.find(item=>item.time===draft.time),value=view.timeInput.value,next=Math.round(Number(value)*1000/stepMs)*stepMs;
+  const frame=primaryKey()?.frame||draft.tracks.get(picked)?.find(item=>item.time===draft.time),value=view.timeInput.value,next=Math.round(Number(value)*1000/stepMs)*stepMs;
   if(!frame)return;if(value===''||!Number.isFinite(next)||next<0||next>durationMs){notify('0～300秒の時刻を指定してください。');setTime(draft.time,{snap:false});return}if(next===frame.time)return;
   const entries=selectedKeys.has(frame)?[...selectedKeys.values()]:[{id:picked,frame,key:activeKey}],keys=entries.map(item=>({...item,originalTime:item.frame.time})),gesture={id:picked,frame,keys,originalTime:frame.time,targetTime:next},proposal=keyMoveProposal(gesture);
   if(!proposal.valid){reportStartError(proposal.reason);notify(proposal.reason);setTime(draft.time,{snap:false});return}moveKeyRecords(gesture,proposal);
  }
+ function handleTimelineArrow(event){
+  if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||event.target.closest?.('[role="menu"],dialog,[role="separator"]'))return false;
+  if(unsupported||playback||pointerDrag||timeDrag||timelineResize)return false;
+  event.preventDefault();event.stopImmediatePropagation();const delta=event.key==='ArrowLeft'?-stepMs:stepMs,keys=selectedKeyRecords(),clips=selectedClipRecords();
+  if(keys.length){
+   const primary=keys.at(-1),gesture={id:primary.id,frame:primary.frame,keys:keys.map(key=>({...key,originalTime:key.frame.time})),originalTime:primary.frame.time,targetTime:primary.frame.time+delta},proposal=keyMoveProposal(gesture);
+   if(!proposal.valid){reportStartError(proposal.reason);notify(proposal.reason);return true}
+   setHistoryTarget('sequence');sequenceHistory();reportStartError();moveKeyRecords(gesture,proposal);
+  }else if(clips.length){
+   const primary=clips.find(clip=>clip.id===selectedBand)||clips[0],time=(inBand(primary,draft.time)?draft.time:primary.time)+delta;
+   sequenceHistory();reportStartError();if(!moveClipSet(clips,delta)){const reason=view.startError.textContent||'クリップが範囲外になるか、ほかのクリップやキーと重なるため移動できません。';reportStartError(reason);notify(reason);return true}
+   setHistoryTarget('sequence');updateStartViews(true,time);
+  }else if(groupContext)seekGroupTime(groupTime()+delta);else setTime(draft.time+delta);
+  followPlaybackTime();return true;
+ }
  function canEditPosition(){return !!pickedItem&&!(supportsCenterFollow(pickedItem)&&pickedItem.followTargetId)&&!(pickedItem.type==='segment'&&(pickedItem.lineConnections?.start||pickedItem.lineConnections?.end))}
  function changePositionProperty(axis){
-  if(!active||!canEditPosition()||playback||pointerDrag||timeDrag)return;
-  const input=view[axis],value=input.value,next=Number(value),position=positionAt(pickedItem);
+  if(!active||!canEditPosition()||selectedKeys.size>1||playback||pointerDrag||timeDrag)return;
+  const time=propertyTime(),input=view[axis],value=input.value,next=Number(value),position=positionAt(pickedItem,time);
   if(value===''||!Number.isFinite(next)||next<0||next>640){notify('位置は0～640 pxで指定してください。');showPosition(position);return}
-  if(Math.round(next)===Math.round(position[axis]*6.4))return;setTime(draft.time);const snappedPosition=positionAt(pickedItem),frame=recordAt(picked,draft.time);if(!frame){showPosition(snappedPosition);return}
+  if(Math.round(next)===Math.round(position[axis]*6.4))return;const snappedPosition=positionAt(pickedItem,time),frame=recordAt(picked,time);if(!frame){showPosition(snappedPosition);return}
   Object.assign(frame,snappedPosition,{[axis]:Math.round(next)/6.4});if(!draft.bases.has(picked))draft.bases.set(picked,{x:pickedItem.x,y:pickedItem.y});
-  renderMarker(picked,draft.time);rebuildRegions();setTime(draft.time,{snap:false});persistDraft();
+  renderMarker(picked,time);rebuildRegions();setTime(draft.time,{snap:false});persistDraft();
  }
  function previewCoordinate(axis,input){
   if(!active||input.disabled||!canEditPosition()||playback||pointerDrag||timeDrag)return;
   const value=Number(input.value);if(!Number.isFinite(value))return;
-  if(!coordinateGesture)coordinateGesture={axis,item:pickedItem,board:data,page:current(),time:draft.time,before:positionAt(pickedItem)};
-  const gesture=coordinateGesture;if(gesture.axis!==axis||gesture.item!==pickedItem||gesture.board!==data||gesture.page!==current()||gesture.time!==draft.time){cancelCoordinatePreview();return}
+  if(!coordinateGesture)coordinateGesture={axis,item:pickedItem,board:data,page:current(),time:propertyTime(),before:positionAt(pickedItem,propertyTime())};
+  const gesture=coordinateGesture;if(gesture.axis!==axis||gesture.item!==pickedItem||gesture.board!==data||gesture.page!==current()||gesture.time!==propertyTime()){cancelCoordinatePreview();return}
   const position={...gesture.before,[axis]:Math.max(0,Math.min(640,Math.round(value)))/6.4};previewMovingObject(gesture,position);
  }
  function finishCoordinatePreview(){
   const gesture=coordinateGesture;if(!gesture)return;coordinateGesture=null;
-  if(active&&gesture.board===data&&gesture.page===current()&&gesture.item===pickedItem&&gesture.time===draft.time){if(Number(view[gesture.axis].value)===Math.round(gesture.before[gesture.axis]*6.4)){paintState(gesture.item);paintConnections();showPosition(positionAt(pickedItem))}else changePositionProperty(gesture.axis)}
+  if(active&&gesture.board===data&&gesture.page===current()&&gesture.item===pickedItem&&gesture.time===propertyTime()){if(Number(view[gesture.axis].value)===Math.round(gesture.before[gesture.axis]*6.4)){paintState(gesture.item);paintConnections();showPosition(positionAt(pickedItem,propertyTime()))}else changePositionProperty(gesture.axis)}
  }
  function cancelCoordinatePreview(){
   const gesture=coordinateGesture;coordinateGesture=null;if(!gesture||!active||gesture.board!==data||gesture.page!==current())return;
-  paintState(gesture.item);paintConnections();if(pickedItem)showPosition(positionAt(pickedItem));
+  paintState(gesture.item);paintConnections();if(pickedItem)showPosition(positionAt(pickedItem,propertyTime()));
  }
  function deleteKey(){
   if(!active||playback||pointerDrag||timeDrag)return;closeSequenceMenu();
@@ -1075,18 +1168,44 @@
   for(const {id,frame}of targets){const frames=draft.tracks.get(id),index=frames.indexOf(frame);if(index<0)continue;frames.splice(index,1);rows.get(id)?.markers.get(frame.time)?.remove();rows.get(id)?.markers.delete(frame.time);if(!frames.length){draft.tracks.delete(id);draft.bases.delete(id)}else releaseUnusedBase(draft,id)}
   clearKeySelection();activeKey=null;setTime(draft.time,{snap:false});persistDraft();
  }
+ const keySettingFields=Object.freeze({position:['x','y','moveMethod'],display:['visible','appearance'],effect:['effects']});
+ function keySettingRemovalError(kind,targets=selectedKeyRecords()){
+  if(!targets.length)return 'キーを選択してください。';
+  for(const {id,frame}of targets){
+   const item=sequenceObjects(current()).find(item=>item.id===id);if(!item||item.locked)return '編集できない対象が含まれています。';
+   if(kind==='position'&&positionPasteTarget(id).error)return positionPasteTarget(id).error;
+   if(kind==='effect'&&!transformSupported(item))return 'このオブジェクトではエフェクトを設定できません。';
+   const present=kind==='position'?positionFrame(frame)||frame.moveMethod!==undefined:kind==='display'?typeof frame.visible==='boolean'||!!frame.appearance:!!frame.effects?.length;
+   if(!present)return '選択したすべてのキーに、この設定が記録されている場合に削除できます。';
+  }return '';
+ }
+ function deleteKeySetting(kind){
+  if(!active||playback||pointerDrag||timeDrag||!keySettingFields[kind])return;const targets=selectedKeyRecords(),error=keySettingRemovalError(kind,targets);if(error){notify(error);return}
+  setHistoryTarget('sequence');sequenceHistory();
+  for(const {id,frame,key}of targets){
+   for(const field of keySettingFields[kind])delete frame[field];
+   if(!positionFrame(frame)&&typeof frame.visible!=='boolean'&&!frame.appearance&&!frame.effects?.length){
+    const frames=draft.tracks.get(id);frames.splice(frames.indexOf(frame),1);selectedKeys.delete(frame);key.classList.remove('motion-key-selected');key.remove();rows.get(id)?.markers.delete(frame.time);if(!frames.length)draft.tracks.delete(id);
+   }else describeMarker(key,rows.get(id),frame.time);
+   releaseUnusedBase(draft,id);
+  }
+  if(keyAnchor&&!selectedKeys.has(keyAnchor.frame))keyAnchor=primaryKey();
+  if(selectedKeys.size)syncKeySelection();else selectObject(picked,{objectIds:new Set(selectedObjects)});
+  rebuildRegions();setTime(draft.time,{snap:false});persistDraft();
+ }
  function setSequenceText(node,value){const text=String(value),first=node.firstChild;if(first?.nodeType===Node.TEXT_NODE&&node.childNodes.length===1){if(first.nodeValue!==text)first.nodeValue=text}else if(node.textContent!==text)node.textContent=text}
  function setControlFlag(node,property,value){if(node[property]!==value)node[property]=value}
  function markActiveKey(){
   if(!desktop.matches)return;
   if(view?.buildingTracks)return;
-  if(view.moveMethod){const keys=selectedKeyRecords(),values=keys.map(key=>key.frame.moveMethod||'linear');view.moveMethod.value=values.length&&values.every(value=>value===values[0])?values[0]:'mixed';view.moveMethod.disabled=!keys.length||keys.some(key=>!Number.isFinite(key.frame.x)||!!keyLayoutPosition(key.id,key.frame).error)||!!playback||!!pointerDrag||!!timeDrag}
-  const next=rows.get(picked)?.markers.get(draft.time)||null;
+  if(view.moveMethod){const records=moveMethodRecords(),values=records.map(key=>key.frame.moveMethod||'linear');setControlFlag(view.moveMethod,'value',values.length&&values.every(value=>value===values[0])?values[0]:'mixed');setControlFlag(view.moveMethod,'disabled',!records.length||records.some(key=>!!positionPasteTarget(key.id).error)||!!playback||!!pointerDrag||!!timeDrag)}
+  const selected=primaryKey(),next=selected?.key||rows.get(picked)?.markers.get(draft.time)||null;
+  if(view.timeInput.value!==seconds(propertyTime()))view.timeInput.value=seconds(propertyTime());
   if(activeKey!==next){activeKey?.setAttribute('aria-pressed','false');next?.setAttribute('aria-pressed','true');activeKey=next}
-  updateTimelineZoomControls();updateBandProperties();updateAppearanceControls();updateTransformControls();const blocked=unsupported||!!playback||!!pointerDrag||!!timeDrag;setControlFlag(view.visible,'disabled',!pickedItem||blocked);setControlFlag(view.timeInput,'disabled',!next||blocked||selectedObjects.size>1&&selectedKeys.size<2);for(const control of [view.x,view.y,view.xRange,view.yRange])setControlFlag(control,'disabled',blocked||!canEditPosition());for(const control of view.startControls){const disabled=blocked;if(control.disabled!==disabled)control.disabled=disabled;}updateClipSelection();
+  updateTimelineZoomControls();updateBandProperties();updateAppearanceControls();updateTransformControls();const blocked=unsupported||!!playback||!!pointerDrag||!!timeDrag;setControlFlag(view.visible,'disabled',!pickedItem||blocked);setControlFlag(view.timeInput,'disabled',!next||blocked||selectedObjects.size>1&&!selectedKeys.size);for(const control of [view.x,view.y,view.xRange,view.yRange])setControlFlag(control,'disabled',blocked||!canEditPosition()||selectedKeys.size>1);for(const control of view.startControls){const disabled=blocked;if(control.disabled!==disabled)control.disabled=disabled;}updateClipSelection();
  }
  function playbackButtonMarkup(paused){return '<svg viewBox="0 0 20 20" aria-hidden="true">'+(paused?'<path d="M5 3h4v14H5zM12 3h4v14h-4z"/>':'<path d="M5 3l12 7-12 7z"/>')+'</svg>'}
- function closeSequenceMenu(){if(sequenceMenu)setMenuOpen(sequenceMenu,false);menuOwner=menuPage=null}
+ function closeSequenceMenu(){if(sequenceMenu){for(const entry of sequenceMenu._submenuHover?.items||[])entry.close();setMenuOpen(sequenceMenu,false);if(sequenceMenu._submenuHover)sequenceMenu._submenuHover.items.length=0}menuOwner=menuPage=null}
  function openSequenceMenu(event,target,kind){
   if(target.classList.contains('motion-group-foreign')){const span=groupContext?.spans.find(span=>span.id===target.dataset.groupPhase),clip=span?.value.starts.find(clip=>clip.id===target.dataset.groupClip),item=span?.items.find(item=>item.id===target.dataset.groupObject),frame=target.dataset.groupTime===undefined?null:span?.value.tracks.get(item?.id)?.find(frame=>frame.time===Number(target.dataset.groupTime));if(span&&clip)foreignGroupAction(event,{span,item},clip,frame,true);return}
   event.preventDefault();event.stopImmediatePropagation();if(!active||playback||pointerDrag||timeDrag)return;
@@ -1094,26 +1213,31 @@
   let clip=null,keyId=null,keyFrame=null;
   if(kind==='key'){
    const id=target.dataset.objectId||target.closest('.motion-track-row').dataset.id,frame=draft.tracks.get(id)?.find(item=>item.time===Number(target.dataset.time));if(!frame)return;keyId=id;keyFrame=frame;
-   pickKey(id,frame,target);selectObject(id,{preserveKeys:true});chooseFrameMotion(id,frame.time);setTime(frame.time);
+   if(!selectedKeys.has(frame)){clearKeySelection();pickKey(id,frame,target)}syncKeySelection();
   }else{clip=draft.starts.find(item=>item.id===target.dataset.startId);if(!clip)return;selectRecordingBand(clip,{inspect:true,preserveSelection:selectedClips.has(clip.id)})}
   menuOwner=data;menuPage=current();sequenceMenu.replaceChildren();sequenceMenu._opener=target;sequenceMenu.setAttribute('aria-label',kind==='key'?'キーフレームの操作':'クリップの操作');
-  const add=(action,label,shortcut,disabled,invoke,destructive=false)=>{const button=createMenuAction({label,shortcut,disabled,destructive,onInvoke:()=>{const valid=active&&menuOwner===data&&menuPage===current()&&!playback&&!pointerDrag&&!timeDrag;closeSequenceMenu();if(valid)invoke()}});button.dataset.action=action;sequenceMenu.append(button);return button};
   if(kind==='key'){
-   const sourceItem=sequenceObjects(current()).find(item=>item.id===keyId),sourcePosition=sourceItem?positionAt(sourceItem):null;sequenceMenu.append(createMenuAction({label:'位置をコピー',disabled:!sourcePosition,onInvoke:()=>{closeSequenceMenu();copiedPosition={x:sourcePosition.x,y:sourcePosition.y};notify('ヘッド位置の座標をコピーしました。')}}));
-   const pasteAction=add('paste-position','位置を貼り付け',null,!copiedPosition||selectedKeyRecords().length>1||!!keyLayoutPosition(keyId,keyFrame).error,()=>pasteKeyPosition(keyId,keyFrame));pasteAction.title=!copiedPosition?'先に位置をコピーしてください。':keyLayoutPosition(keyId,keyFrame).error||'選択したキーの座標だけを変更します。';
+   const sourceItem=sequenceObjects(current()).find(item=>item.id===keyId),sourcePosition=sourceItem?positionAt(sourceItem,keyFrame.time):null,single=selectedKeyRecords().length===1,layout=keyLayoutPosition(keyId,keyFrame);
+   appendSequenceMenuSection('copy',[
+    sequenceMenuAction('copy-position','位置をコピー',()=>{copiedPosition={x:sourcePosition.x,y:sourcePosition.y};notify('選択したキーの座標をコピーしました。')},{reason:!sourcePosition?'対象の位置を取得できません。':'',title:'選択したキーの座標だけをコピーします。'}),
+    sequenceMenuAction('paste-position','位置を貼り付け',()=>pasteKeyPosition(keyId,keyFrame),{reason:!copiedPosition?'先に位置をコピーしてください。':!single?'位置の貼り付けはキーを1個だけ選択してください。':layout.error,title:'選択したキーの座標だけを変更します。'})
+   ]);
+   const alignment=[sequenceMenuAction('align-layout','レイアウトの位置',()=>alignKeyToLayout(keyId,keyFrame),{reason:!single?'位置合わせはキーを1個だけ選択してください。':layout.error,title:'選択したキーの座標だけをレイアウトからコピーします。'})];
+   const unit=groupContext?.units.find(unit=>unit.refs.some(ref=>ref.span.id===data.pageSequenceIds[data.page]&&ref.item.id===keyId));
+   for(const edge of ['start','end']){const plan=groupContext?groupPositionHandoff(unit,edge,keyId):null,reason=!groupContext?'グループ全体の編集中のみ使えます。':!single?'位置合わせはキーを1個だけ選択してください。':plan.error||(plan.frame!==keyFrame?(edge==='start'?'最初の位置キーでのみ使えます。':'最後の位置キーでのみ使えます。'):null);alignment.push(sequenceMenuAction('align-'+edge,edge==='start'?'前フェーズの終了位置':'次フェーズの開始位置',()=>alignGroupPosition(unit,edge,keyFrame),{reason,title:plan?.label||''}))}
    sequenceMenu.append(createMenuSeparator());
-   const single=selectedKeyRecords().length===1,layout=keyLayoutPosition(keyId,keyFrame),layoutAction=add('align-layout','レイアウトの位置に合わせる',null,!single||!!layout.error,()=>alignKeyToLayout(keyId,keyFrame));layoutAction.title=!single?'位置合わせはキーを1個だけ選択してください。':layout.error||'選択したキーの座標をレイアウトからコピーします。時刻と表示設定は変更しません。';
-   if(groupContext){const unit=groupContext.units.find(unit=>unit.refs.some(ref=>ref.span.id===data.pageSequenceIds[data.page]&&ref.item.id===keyId));for(const edge of ['start','end']){const plan=groupPositionHandoff(unit,edge,keyId),error=!single?'位置合わせはキーを1個だけ選択してください。':plan.error||(plan.frame!==keyFrame?(edge==='start'?'最初の位置キーでのみ使えます。':'最後の位置キーでのみ使えます。'):null),button=add('align-'+edge,plan.label,null,!!error,()=>alignGroupPosition(unit,edge,keyFrame));button.title=error||'このキーの座標だけを変更します。キーの追加・時刻変更・クリップの伸縮はしません。'}}
-   sequenceMenu.append(createMenuSeparator());
-  }
-  if(kind==='clip'){
-   add('rename','名前の変更','F2',selectedClipRecords().length!==1,renameClip);sequenceMenu.append(createMenuSeparator());
+   sequenceSubmenu('align-position','位置合わせ',alignment).dataset.menuSection='edit';
+   const removal=[['position','位置'],['display','表示'],['effect','エフェクト']].map(([kind,label])=>sequenceMenuAction('remove-'+kind,label,()=>deleteKeySetting(kind),{reason:keySettingRemovalError(kind),title:kind==='position'?'位置と移動方法の指定を削除します。前の位置キーからの補間に従います。':'このキーの指定を削除し、前のキーの状態を引き継ぎます。前の指定がなければレイアウトの状態を使います。'}));
+   sequenceSubmenu('remove-settings','設定を削除',removal).dataset.menuSection='edit';
+  }else{
    const clips=selectedClipRecords(),same=clips.length>1&&!!clips[0].clipGroupId&&clips.every(item=>item.clipGroupId===clips[0].clipGroupId);
-   add('group','グループ化','Ctrl+G',clips.length<2||same,()=>groupClips());
-   add('ungroup','グループ解除','Ctrl+Shift+G',!clips.some(item=>item.clipGroupId),()=>groupClips(true));
-   sequenceMenu.append(createMenuSeparator());
+   appendSequenceMenuSection('edit',[sequenceMenuAction('rename','名前の変更',renameClip,{reason:clips.length!==1?'クリップを1個だけ選択してください。':'',shortcut:'F2'})]);
+   appendSequenceMenuSection('organize',[
+    sequenceMenuAction('group','グループ化',()=>groupClips(),{reason:clips.length<2?'クリップを2個以上選択してください。':same?'すでに同じグループです。':'',shortcut:'Ctrl+G'}),
+    sequenceMenuAction('ungroup','グループ解除',()=>groupClips(true),{reason:!clips.some(item=>item.clipGroupId)?'グループ化されたクリップが選択されていません。':'',shortcut:'Ctrl+Shift+G'})
+   ]);
   }
-  add('delete','削除','Delete',false,kind==='key'?deleteKey:deleteBand,true);
+  appendSequenceMenuSection('delete',[sequenceMenuAction('delete',kind==='key'?'キーを削除':'削除',kind==='key'?deleteKey:deleteBand,{shortcut:'Delete',destructive:true})]);
   addPhoneMenuClose(sequenceMenu,closeSequenceMenu);
   setMenuOpen(sequenceMenu,true);sequenceMenu.style.left=Math.max(8,Math.min(event.clientX,innerWidth-sequenceMenu.offsetWidth-8))+'px';sequenceMenu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-sequenceMenu.offsetHeight-8))+'px';
 
@@ -1126,7 +1250,7 @@
    const id=event.target.closest('[data-member-id]')?.dataset.memberId||label.closest('.motion-track-row')?.dataset.id;
    if(!sequenceObjects(current()).some(item=>item.id===id))return;
    event.preventDefault();event.stopImmediatePropagation();closeSequenceMenu();
-   sequenceMenu.replaceChildren();appendRowPositionActions(id);
+   sequenceMenu.replaceChildren();sequenceMenu.setAttribute('aria-label','オブジェクト行の操作');appendRowPositionActions(id);appendRowOrganizationActions(null,event);
    addPhoneMenuClose(sequenceMenu,closeSequenceMenu);setMenuOpen(sequenceMenu,true,{trigger:label});
    sequenceMenu.style.left=Math.max(8,Math.min(event.clientX,innerWidth-sequenceMenu.offsetWidth-8))+'px';sequenceMenu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-sequenceMenu.offsetHeight-8))+'px';
   },true);
@@ -1158,7 +1282,7 @@
   if(view.seekBoundaryRange!==range){view.seekBoundaryRange=range;let end=0;const boundaries=view.scope.value!=='phase'&&total?range.slice(0,-1).map(entry=>(end+=entry.end)/total):[],signature=boundaries.join(',');
   if(view.seekBoundarySignature!==signature){view.seekBoundarySignature=signature;view.seekBoundaries.replaceChildren(...boundaries.map(position=>{const mark=document.createElement('span');mark.className='motion-seek-boundary';mark.style.left=position*100+'%';return mark}))}}
   // textContentで子ノードを作り直すと祖先の:has()判定が全タイムラインへ波及する。時刻は既存Textを更新する。
-  if(view.seek.max!==String(total))view.seek.max=String(total);view.seek.value=String(value);if(view.seek.disabled!==(!total||unsupported))view.seek.disabled=!total||unsupported;const elapsedText=seconds(draft.time)+' / '+((view.playbackEnd||0)/1000).toFixed(1)+' 秒';if(view.elapsed.firstChild?.nodeType===Node.TEXT_NODE){if(view.elapsed.firstChild.nodeValue!==elapsedText)view.elapsed.firstChild.nodeValue=elapsedText}else view.elapsed.textContent=elapsedText;
+  if(view.seek.max!==String(total))view.seek.max=String(total);if(view.seek.value!==String(value))view.seek.value=String(value);if(view.seek.disabled!==(!total||unsupported))view.seek.disabled=!total||unsupported;const elapsedText=seconds(draft.time)+' / '+((view.playbackEnd||0)/1000).toFixed(1)+' 秒';if(view.elapsed.firstChild?.nodeType===Node.TEXT_NODE){if(view.elapsed.firstChild.nodeValue!==elapsedText)view.elapsed.firstChild.nodeValue=elapsedText}else view.elapsed.textContent=elapsedText;
  }
  function visitPlaybackPhase(entry,time){
   const phaseChanged=data.page!==entry.index||!!data.activePhaseGroup;
@@ -1166,13 +1290,14 @@
   setTime(time,{snap:false});if(phaseChanged&&!groupContext)syncTimelineScroll(0);
  }
  function seekPlayback(value){
+  clearKeysForTime();
   const range=playbackRange();let remaining=Number(value);for(let i=0;i<range.length;i++){const entry=range[i];if(remaining<=entry.end||i===range.length-1){visitPlaybackPhase(entry,Math.min(entry.end,remaining));followPlaybackTime();return}remaining-=entry.end}
  }
  function play(rangeOverride){
   closeSequenceMenu();
   if(!active||!available())return;
   if(playback){pausePlayback();return}
-  finishScrub(null);finishMove(null,true);
+  finishScrub(null);finishMove(null,true);clearKeysForTime();
   const range=Array.isArray(rangeOverride)?rangeOverride:playbackRange(),at=range.findIndex(entry=>entry.index===data.page),endTime=range[at]?.end||0;if(!endTime){if(!range.length)return;const ids=view.scope.value==='group'?groupMembers(playlistCurrentGroup()?.slice(6)):playlistIds(),current=ids.indexOf(data.pageSequenceIds[data.page]),next=range.find(entry=>ids.indexOf(entry.id)>current)||range[0];visitPlaybackPhase(next,0);play(range);return}
   if(draft.time>=endTime)setTime(0);
   const session={owner:data,page:current(),range,at,endTime,startTime:draft.time,startedAt:performance.now(),rate:playbackRate,items:sequenceObjects(current()).filter(item=>!item.locked&&draft.tracks.has(item.id)&&objects.has(item.id))};
@@ -1271,12 +1396,12 @@
   for(const node of view.timePositionNodes)if(node.style.getPropertyValue('--motion-time-progress')!==progress)node.style.setProperty('--motion-time-progress',progress);
   }
   if(fromPlayback)followPlaybackTime();
-  const display=seconds(time);
+  const display=seconds(propertyTime());
   if(!fromPlayback&&view.playbackEndDirty){view.playbackEnd=sequenceEnd();view.playbackEndDirty=false}
   if(desktop.matches&&view.timeInput.value!==display)view.timeInput.value=display;syncPlaybackPosition();
   if(desktop.matches&&view.scale.getAttribute('aria-valuenow')!==seconds(groupTime())){view.scale.setAttribute('aria-valuenow',seconds(groupTime()));view.scale.setAttribute('aria-valuetext',seconds(groupTime())+'秒')}
   if(!unsupported){for(const item of fromPlayback?playback.items:scrubPaintItems())paintState(item);paintConnections()}paintCast();
-  if(desktop.matches){if(pickedItem)showPosition(positionAt(pickedItem));markActiveKey()}
+  if(desktop.matches){if(pickedItem)showPosition(positionAt(pickedItem,propertyTime()));markActiveKey()}
  }
  // A range is editor state scoped to one phase, not persisted sequence data.
  let timeRange=null;
@@ -1331,6 +1456,10 @@
  }
  function chooseTime(event,surface){
   if(!active||unsupported||event.button!==0||event.isPrimary===false||pointerDrag||timeDrag)return;
+  // Pointer capture prevents native focus transfer. Move focus with the time
+  // interaction so a previous Shift-range endpoint cannot retain row feedback.
+  if(document.activeElement!==view.scale)view.scale.focus({preventScroll:true});
+  clearKeysForTime();
   const groupStartPhase=groupContext?data.pageSequenceIds[data.page]:null;if(groupContext)surface=view.scale;const startScroll=view.horizontal.scrollLeft;
   const bounds=surface.getBoundingClientRect(),axisScrollBounds=readAxisScrollBounds();event.preventDefault();event.stopPropagation();
   const startTime=draft.time;
@@ -1340,13 +1469,42 @@
   timeDrag={pointerId:event.pointerId,surface,left:bounds.left,width:bounds.width,startScroll:view.horizontal.scrollLeft,startX:event.clientX,startY:event.clientY,startTime,groupStartPhase,axisScrollBounds,owner:data,page:current(),moved:false};timeDrag.startScroll=startScroll;surface.setPointerCapture(event.pointerId);
  }
  function readAxisScrollBounds(){const viewport=view.timelineScroll.getBoundingClientRect();return {left:viewport.left+162,right:viewport.left+view.timelineScroll.clientWidth-1,top:view.timelineHeader.getBoundingClientRect().top,bottom:viewport.bottom}}
+ function snapTargets(gesture){
+  if(gesture.snapTargets)return gesture.snapTargets;
+  const movingKeys=new Set((gesture.keys||[]).map(key=>key.frame)),movingClips=new Set((gesture.groups||[]).map(clip=>clip.id)),times=new Set([0,gesture.startTime,groupContext?.spans.find(span=>span.index===data.page)?.length??Math.max(1000,sequenceEnd())]);
+  for(const [id,frames]of draft.tracks)if(rows.has(id))for(const frame of frames)if(!movingKeys.has(frame)&&(!movingClips.size||!movingClips.has(groupFor(frameMotion(id,frame))?.id)))times.add(frame.time);
+  for(const clip of draft.starts)if((rows.has(clip.objectId)||castClip(clip))&&!movingClips.has(clip.id)){times.add(clip.time);times.add(clip.end)}
+  return gesture.snapTargets=[...times].filter(Number.isFinite).sort((a,b)=>a-b);
+ }
+ function paintSnapGuide(gesture,time=null){
+  gesture.snapTime=time;const guide=view.snapGuide;if(!guide)return;setControlFlag(guide,'hidden',time===null);
+  if(time!==null){const left=(time+groupOffset())/1000*pixelsPerSecond+'px';if(guide.style.left!==left)guide.style.left=left}
+ }
+ // Capture targets once; only nearby times and pure validity checks run while dragging.
+ function snapDragTime(gesture,raw,anchors,valid){
+  const times=snapTargets(gesture);if(gesture.snapAlt){paintSnapGuide(gesture);return raw}
+  const distance=6000/pixelsPerSecond,candidates=[];
+  for(const anchor of anchors){let lo=0,hi=times.length;while(lo<hi){const mid=(lo+hi)>>1;if(times[mid]<anchor-distance)lo=mid+1;else hi=mid}
+   for(let i=lo;i<times.length&&times[i]<=anchor+distance+.00001;i++){const time=times[i],value=raw+time-anchor;candidates.push({time,value,distance:Math.abs(time-anchor)})}
+  }
+  const previous=gesture.snapTime;candidates.sort((a,b)=>Math.abs(a.distance-b.distance)>.000001?a.distance-b.distance:(a.time===previous?-1:b.time===previous?1:0)||a.time-b.time);
+  for(const candidate of candidates)if(valid(candidate.value)){paintSnapGuide(gesture,candidate.time);return candidate.value}
+  paintSnapGuide(gesture);return raw;
+ }
+ function changeDragSnapAlt(event){
+  const gesture=timeDrag;if(event.key!=='Alt'||!gesture)return;
+  // Alt must not activate the browser menu and blur/cancel a head drag.
+  event.preventDefault();if(!gesture.moved||!gesture.key&&!gesture.group)return;
+  gesture.snapAlt=event.type==='keydown';if(gesture.edgePointer)gesture.edgePointer.altKey=gesture.snapAlt;
+  if(gesture.snapPointer)scrubPointer({...gesture.snapPointer,altKey:gesture.snapAlt},true);
+ }
  function stopClipEdgeScroll(gesture){if(gesture.edgeScrollFrame)cancelAnimationFrame(gesture.edgeScrollFrame);gesture.edgeScrollFrame=0;gesture.edgeScrollSpeed=0}
  function updateClipEdgeScroll(gesture,event){
   const axis=!gesture.group&&!gesture.key,margin=28;let left,right,top,bottom;
   if(axis){const box=gesture.axisScrollBounds||(gesture.axisScrollBounds=readAxisScrollBounds());({left,right,top,bottom}=box)}
   else{const bounds=gesture.surface.parentElement.getBoundingClientRect(),viewport=(gesture.surface.closest('.motion-row-section')||view.timelineScroll).getBoundingClientRect();left=bounds.left+12;right=Math.min(bounds.right,viewport.right-16);top=gesture.group&&castClip(gesture.group)?view.castRows.getBoundingClientRect().top:viewport.top;bottom=viewport.bottom}
   if(axis||gesture.key)gesture.scrollBounds={left,right};
-  gesture.edgePointer={pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,preventDefault(){},stopPropagation(){}};
+  gesture.edgePointer={pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,altKey:event.altKey??gesture.snapAlt??false,preventDefault(){},stopPropagation(){}};
   gesture.edgeScrollSpeed=event.clientY<top-24||event.clientY>bottom+24?0:event.clientX<left+margin?-Math.min(1,(left+margin-event.clientX)/margin)*700:event.clientX>right-margin?Math.min(1,(event.clientX-right+margin)/margin)*700:0;
   if(!gesture.edgeScrollSpeed){stopClipEdgeScroll(gesture);return}if(gesture.edgeScrollFrame)return;
   let last=performance.now();const tick=now=>{
@@ -1372,6 +1530,7 @@
   event.preventDefault();event.stopPropagation();
   if(!gesture.moved&&Math.hypot(event.clientX-gesture.startX,event.clientY-(gesture.startY??event.clientY))<2)return;
   gesture.moved=true;
+  if(gesture.key||gesture.group){gesture.snapAlt=event.altKey??gesture.snapAlt??false;gesture.snapPointer={pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,preventDefault(){},stopPropagation(){}}}
   if(gesture.group&&gesture.edge==='move')view.root.classList.add('motion-clip-pointer-drag');
   if(gesture.group||gesture.key)view.root.classList.add('motion-time-dragging');else gesture.surface.style.cursor='ew-resize';
   if(!gesture.group&&!gesture.key){view.root.classList.add('motion-axis-dragging');if(!gesture.highlightBand){gesture.highlightBand=view.startButtons.get(recordingBand);gesture.highlightBand?.classList.add('motion-band-dragging')}}
@@ -1382,17 +1541,20 @@
    if(!fromAuto)updateClipEdgeScroll(gesture,event);
    if(gesture.edge==='move'){
     const inside=clipDragInsideRow(gesture,event);view.root.classList.toggle('motion-clip-drop-forbidden',!inside);
-    if(!inside){const changed=gesture.applied!==0;restoreClipGesture(gesture);if(changed){const ids=new Set(gesture.groups.map(group=>group.objectId));for(const id of ids){const row=rows.get(id);if(row)for(const [time,key]of row.markers)describeMarker(key,row,time)}rebuildRegions(ids);setTime(draft.time,{snap:false})}return}
+    if(!inside){paintSnapGuide(gesture);const changed=gesture.applied!==0;restoreClipGesture(gesture);if(changed){const ids=new Set(gesture.groups.map(group=>group.objectId));for(const id of ids){const row=rows.get(id);if(row)for(const [time,key]of row.markers)describeMarker(key,row,time)}rebuildRegions(ids);setTime(draft.time,{snap:false})}return}
    }
-   const delta=Math.round((event.clientX-gesture.startX+view.horizontal.scrollLeft-gesture.startScroll)/pixelsPerSecond*1000/stepMs)*stepMs,group=gesture.group;
+   const rawDelta=(event.clientX-gesture.startX+view.horizontal.scrollLeft-gesture.startScroll)/pixelsPerSecond*1000,anchors=gesture.edge==='left'?[gesture.originalStart+rawDelta]:gesture.edge==='right'?[gesture.originalEnd+rawDelta]:[gesture.originalStart+rawDelta,gesture.originalEnd+rawDelta];
+   const snapped=snapDragTime(gesture,rawDelta,anchors,target=>gesture.edge==='move'?moveClipSet(gesture.groups,Math.round(target/stepMs)*stepMs-gesture.applied,{validateOnly:true}):resizeClipSet(gesture.groups,gesture.edge,Math.round(target/stepMs)*stepMs-gesture.applied,{validateOnly:true}));
+   const delta=Math.round(snapped/stepMs)*stepMs,group=gesture.group;
    if(gesture.edge!=='move'){const groups=gesture.groups,lower=gesture.edge==='left'?-Math.min(...groups.map(item=>item.time))+gesture.applied:Math.max(...groups.map(item=>Math.max(lastBandKey(item),item.time+stepMs)-item.end))+gesture.applied,upper=gesture.edge==='left'?Math.min(...groups.map(item=>item.end-Math.max(lastBandKey(item),item.time+stepMs)))+gesture.applied:durationMs-Math.max(...groups.map(item=>item.end))+gesture.applied,target=Math.max(lower,Math.min(upper,delta));if(resizeClipSet(groups,gesture.edge,target-gesture.applied))gesture.applied=target}
    else{const groups=gesture.groups,lower=-Math.min(...groups.map(item=>item.time))+gesture.applied,upper=durationMs-Math.max(...groups.map(item=>item.end))+gesture.applied,target=Math.max(lower,Math.min(upper,delta));if(moveClipSet(groups,target-gesture.applied))gesture.applied=target}
    growTimelineToClips();const affected=new Set(gesture.groups.map(group=>group.objectId));for(const id of affected){const row=rows.get(id);if(row)for(const [time,key]of row.markers)describeMarker(key,row,time)}rebuildRegions(affected);setTime(draft.time,{snap:false});return;
   }
   if(gesture.key){
-   gesture.targetTime=Math.max(0,Math.min(durationMs,Math.round(value/stepMs)*stepMs));
+   const snapped=snapDragTime(gesture,value,[value],target=>keyMoveProposal({...gesture,targetTime:Math.round(target/stepMs)*stepMs}).valid);
+   gesture.targetTime=Math.max(0,Math.min(durationMs,Math.round(snapped/stepMs)*stepMs));
    const proposal=showKeyDragFeedback(gesture,event);
-   for(const item of proposal.records)placeMarker(item.key,item.time);setTime(proposal.time);
+   for(const item of proposal.records)placeMarker(item.key,item.time);setTime(proposal.time,{snap:false});
   }else if(groupContext)seekGroupTime(Math.round(value/stepMs)*stepMs);else setTime(value);
  }
  function finishScrub(event,cancel=false){
@@ -1400,12 +1562,15 @@
   if(gesture.range){timeDrag=null;if(gesture.surface.hasPointerCapture(gesture.pointerId))gesture.surface.releasePointerCapture(gesture.pointerId);if(cancel)timeRange=gesture.before;else if(timeRange?.start===timeRange?.end)timeRange=null;paintTimeRange();return}
   if(gesture.scrubFrame)cancelAnimationFrame(gesture.scrubFrame);gesture.scrubFrame=0;const pending=gesture.pendingScrub;gesture.pendingScrub=null;if(!cancel&&pending)scrubPointer(pending);if(timeDrag!==gesture)return;
   stopClipEdgeScroll(gesture);
+  if(gesture.key||gesture.group)paintSnapGuide(gesture);
   if(gesture.key)clearKeyDragFeedback(gesture);
   if(!gesture.group&&!gesture.key)gesture.surface.style.removeProperty('cursor');
   timeDrag=null;view.root.classList.remove('motion-time-dragging','motion-axis-dragging','motion-clip-pointer-drag','motion-clip-drop-forbidden');gesture.highlightBand?.classList.remove('motion-band-dragging');if(gesture.surface.hasPointerCapture(gesture.pointerId))gesture.surface.releasePointerCapture(gesture.pointerId);
   if(gesture.group){const currentOwner=gesture.owner===data&&gesture.page===current();if(gesture.moved&&(!currentOwner||gesture.edge==='move'&&!clipDragInsideRow(gesture,event)))cancel=true;if(!cancel&&!gesture.moved)selectRecordingBand(gesture.group,{inspect:true,preserveSelection:true});for(const group of gesture.groups)view.startButtons.get(group.id)?.classList.remove('motion-band-dragging');if(cancel)restoreClipGesture(gesture);updateStartViews(!cancel&&gesture.moved)}
   if(gesture.key){
    const currentOwner=gesture.owner===data&&gesture.page===current(),proposal=currentOwner?keyMoveProposal(gesture):null;
+   if(!cancel&&!gesture.moved&&gesture.collapse){clearKeySelection();pickKey(gesture.id,gesture.frame,gesture.key);syncKeySelection(gesture.id)}
+   else if(!cancel&&gesture.moved)keyAnchor=selectedKeys.get(gesture.frame)||keyAnchor;
    if(!cancel&&gesture.moved&&proposal?.valid){
     moveKeyRecords(gesture,proposal);
    }else{for(const item of gesture.keys)placeMarker(item.key,item.originalTime);if(!cancel&&currentOwner){if(gesture.moved&&proposal?.reason){reportStartError(proposal.reason);notify(proposal.reason)}setTime(gesture.originalTime)}}
@@ -1415,7 +1580,14 @@
   reconcileTimelineExtent();markActiveKey();
  }
  function placeMarker(button,time){button.style.left='calc(var(--motion-second-width,100px) * '+(time+(groupContext&&button.dataset.rulerTime===undefined?groupOffset():0))/1000+')'}
- function describeMarker(button,row,time){const frame=draft.tracks.get(row.id)?.find(frame=>frame.time===time),motion=frame&&frameMotion(row.id,frame);paintGroupLane(button,row.ref,true);button.dataset.objectId=row.id;button.dataset.time=String(time);button.dataset.motionId=motion?.id||'';if(motion)button.style.setProperty('--motion-band-color',bandColor(groupFor(motion)));button.setAttribute('aria-label',row.label+'・'+seconds(time)+'秒の設定');button.title=(groupContext?(data.pageNames[data.page]+'／'):'')+(motion?.name||'')+'／'+(motion?groupFor(motion).name:'')+'・'+seconds(time)+'秒（ドラッグで時刻・所属クリップ変更／Ctrl・Shift＋クリックで複数選択）'+(frame?.appearance?'／'+(appearanceAction(frame.appearance.type)?.label||'')+' '+seconds(frame.appearance.duration)+'秒':'')+(frame?.effects||[]).map(effect=>'／'+transformActions[effect.type].label+' '+effect.value+transformActions[effect.type].unit+'・'+seconds(effect.duration)+'秒').join('');placeMarker(button,time)}
+ function keyRecordedContent(frame){
+  if(!frame)return '';const parts=[];
+  if(positionFrame(frame))parts.push('位置');
+  if(typeof frame.visible==='boolean')parts.push('表示：'+(frame.appearance?appearanceAction(frame.appearance.type)?.label||(frame.visible?'表示':'非表示'):(frame.visible?'表示':'非表示')));
+  for(const effect of frame.effects||[])if(transformActions[effect.type])parts.push('エフェクト：'+transformActions[effect.type].label);
+  return '記録内容：'+(parts.join('／')||'なし');
+ }
+ function describeMarker(button,row,time){const frame=draft.tracks.get(row.id)?.find(frame=>frame.time===time),motion=frame&&frameMotion(row.id,frame);paintGroupLane(button,row.ref,true);button.dataset.objectId=row.id;button.dataset.time=String(time);button.dataset.motionId=motion?.id||'';if(motion)button.style.setProperty('--motion-band-color',bandColor(groupFor(motion)));button.setAttribute('aria-label',row.label+'・'+seconds(time)+'秒の設定');button.title=keyRecordedContent(frame)+'\n'+(groupContext?(data.pageNames[data.page]+'／'):'')+(motion?.name||'')+'／'+(motion?groupFor(motion).name:'')+'・'+seconds(time)+'秒（ドラッグで時刻・所属クリップ変更／Ctrl＋クリックで追加・解除／Shift＋クリックで範囲選択／Alt：吸着解除）'+(frame?.appearance?'／'+(appearanceAction(frame.appearance.type)?.label||'')+' '+seconds(frame.appearance.duration)+'秒':'')+(frame?.effects||[]).map(effect=>'／'+transformActions[effect.type].label+' '+effect.value+transformActions[effect.type].unit+'・'+seconds(effect.duration)+'秒').join('');placeMarker(button,time)}
  function renderMarker(id,time){
   if(!desktop.matches)return;
   const row=rows.get(id);if(!row)return;
@@ -1427,12 +1599,13 @@
    button.onpointerdown=event=>{
     event.preventDefault();event.stopPropagation();if(!active||event.button!==0||event.isPrimary===false||pointerDrag||timeDrag)return;
     const originalTime=Number(button.dataset.time),frame=draft.tracks.get(id).find(frame=>frame.time===originalTime),startTime=draft.time,bounds=row.track.getBoundingClientRect();
-    if(!pickKey(id,frame,button,event.ctrlKey||event.metaKey||event.shiftKey))return;
-    view.root.classList.add('motion-key-dragging');button.focus({preventScroll:true});selectObject(id,{preserveKeys:true});chooseFrameMotion(id,originalTime);setTime(originalTime);
+    const modified=event.ctrlKey||event.metaKey||event.shiftKey,collapse=!modified&&selectedKeys.has(frame)&&selectedKeys.size>1;
+    selectKeyInput(id,frame,button,event,{preserve:!modified&&selectedKeys.has(frame)});button.focus({preventScroll:true});if(modified)return;
+    view.root.classList.add('motion-key-dragging');
     const keys=[...selectedKeys.values()].filter(item=>draft.tracks.get(item.id)?.includes(item.frame)).map(item=>({...item,originalTime:item.frame.time}));
     const movingFrames=new Set(keys.map(item=>item.frame)),fixedTimes=new Map([...new Set(keys.map(item=>item.id))].map(id=>[id,new Set((draft.tracks.get(id)||[]).filter(frame=>!movingFrames.has(frame)).map(frame=>frame.time))]));
-    timeDrag={fixedTimes,pointerId:event.pointerId,surface:row.track,left:bounds.left,width:bounds.width,startScroll:view.horizontal.scrollLeft,startX:event.clientX,startY:event.clientY,startTime,owner:data,page:current(),moved:false,key:button,id,frame,keys,originalTime,targetTime:originalTime};row.track.setPointerCapture(event.pointerId);
-   };button.onclick=event=>{if(event.detail===0){const time=Number(button.dataset.time),frame=draft.tracks.get(id).find(frame=>frame.time===time);if(!pickKey(id,frame,button,event.ctrlKey||event.metaKey||event.shiftKey))return;selectObject(id,{preserveKeys:true});chooseFrameMotion(id,time);setTime(time)}};   row.track.append(button);row.markers.set(time,button);
+    timeDrag={fixedTimes,collapse,pointerId:event.pointerId,surface:row.track,left:bounds.left,width:bounds.width,startScroll:view.horizontal.scrollLeft,startX:event.clientX,startY:event.clientY,startTime,owner:data,page:current(),moved:false,key:button,id,frame,keys,originalTime,targetTime:originalTime};row.track.setPointerCapture(event.pointerId);
+   };button.onclick=event=>{if(event.detail===0){const time=Number(button.dataset.time),frame=draft.tracks.get(id).find(frame=>frame.time===time);selectKeyInput(id,frame,button,event)}};   row.track.append(button);row.markers.set(time,button);
   }
   describeMarker(button,row,time);markActiveKey();
  }
@@ -1459,8 +1632,7 @@
  function startMove(event){
   if(!desktop.matches||!active||unsupported||playback||event.button!==0||event.isPrimary===false||pointerDrag||timeDrag)return;
   event.preventDefault();event.stopPropagation();
-  // Editing keys use the 0.1-second grid; playback itself uses continuous time.
-  setTime(draft.time);
+  // Canvas selection itself does not move or snap the preview head.
   const node=event.target.closest('.motion-object'),item=node&&sequenceObjects(current()).find(object=>object.id===node.dataset.motionObjectId);
   selectObject(item?.id||null);if(item&&!item.locked)revealTimelineObject(item.id);if(!item||item.locked||(!recordingBand&&draft.time<(groupFor(motionFor(picked))?.time??0)))return;
   const target=movementItem(item);if(!target)return;const bounds=preview.getBoundingClientRect(),before=positionAt(target);
@@ -1515,10 +1687,14 @@
  function savePlaylist(ids){invalidatePlaybackRange();if(JSON.stringify(playlistEntries(ids))===JSON.stringify(playlistEntries()))return;const state=playlistHistory();state.undo.push(playlistSnapshot());if(state.undo.length>100)state.undo.shift();state.redo=[];historyTarget='playlist';data.sequencePlaylist=ids;contentBoards[activeContent]=data;scheduleBoardSave(false);renderPlaylist();document.dispatchEvent(new Event('sequence-playlist-changed'));updateHistoryButtons()}
  function syncPlaylistPlayback(){if(!playlistView)return;playlistView.add.disabled=!!playback;for(const action of playlistView.list.querySelectorAll('.page-tab-x,.phase-group-ungroup'))action.disabled=!!playback}
  function closePlaylistMenu(){if(playlistView)setMenuOpen(playlistView.menu,false,{trigger:playlistView.add})}
- function choosePlaylistPhase(id){rememberGroupView();groupEditor=null;groupContext=null;const index=data.pageSequenceIds.indexOf(id);if(index<0||!playlistIds().includes(id))return;closePlaylistMenu();selectPhase(index)}
+ function choosePlaylistPhase(id){
+  const index=data.pageSequenceIds.indexOf(id);if(index<0||!playlistIds().includes(id))return;closePlaylistMenu();
+  if(view.scope.value!=='playlist'){view.scope.value='phase';rememberViewSetting('motionPlaybackScope','phase')}
+  rememberGroupView();groupEditor=null;groupContext=null;selectPhase(index);if(view.scope.value!=='playlist'){refresh();alignScopeDisplay()}
+ }
  function choosePlaylistGroup(key){
   rememberGroupView();const id=key.slice(6),first=sequenceGroupMembers(id)[0];if(!first){notify('このグループにはシーケンス対象のフェーズがありません。');return}
-  groupEditor={id,board:data,editPhaseId:null};data.activePhaseGroup=null;buildGroupContext();const saved=groupViews.get(groupRecordKey(id)),phaseId=groupContext.spans.some(span=>span.id===saved?.phaseId)?saved.phaseId:first;groupEditor.editPhaseId=phaseId;view.scope.value='group';rememberViewSetting('motionPlaybackScope','group');closePlaylistMenu();groupSwitch=true;try{selectPhase(data.pageSequenceIds.indexOf(phaseId));owner=page=null;refresh()}finally{groupSwitch=false}if(saved)restoreEditorView(saved);syncPlaybackPosition();
+  groupEditor={id,board:data,editPhaseId:null};data.activePhaseGroup=null;buildGroupContext();const saved=groupViews.get(groupRecordKey(id)),phaseId=groupContext.spans.some(span=>span.id===saved?.phaseId)?saved.phaseId:first;groupEditor.editPhaseId=phaseId;if(view.scope.value!=='playlist'){view.scope.value='group';rememberViewSetting('motionPlaybackScope','group')}closePlaylistMenu();groupSwitch=true;try{selectPhase(data.pageSequenceIds.indexOf(phaseId));owner=page=null;refresh()}finally{groupSwitch=false}if(saved)restoreEditorView(saved);syncPlaybackPosition();
  }
  function removePlaylistPhase(key){if(!desktop.matches||playback||pointerDrag||timeDrag)return;const entries=playlistEntries(),at=entries.indexOf(key);if(at<0)return;entries.splice(at,1);savePlaylist(entries);if(!playlistSelected()&&playlistIds().length)choosePlaylistPhase(playlistIds()[0]);else{owner=page=null;refresh()}}
  function bindPlaylistReorder(row,key){
@@ -1606,7 +1782,23 @@
   for(const node of document.querySelectorAll(contentEdits)){if(node.closest('#sequencePlaylist'))continue;if(!contentLocks.has(node))contentLocks.set(node,{inert:node.inert,aria:node.getAttribute('aria-disabled')});node.inert=true;node.setAttribute('aria-disabled','true');node.classList.add('motion-content-disabled')}
  }
  // Selection and viewport state are transient and shared by phase and field roundtrips.
- function captureEditorView(){return {time:draft.time,picked,objectIds:[...selectedObjects],band:selectedBand,recording:recordingBand,clips:[...selectedClips],keys:[...selectedKeys.values()].map(key=>({id:key.id,time:key.frame.time})),horizontal:view.horizontal.scrollLeft,pixelsPerSecond,vertical:view.timelineScroll.scrollTop,sectionScroll:Object.fromEntries([...view.rows.querySelectorAll('.motion-row-section')].map(n=>[n.dataset.rowSection,n.scrollTop])),propertiesTop:view.root.querySelector('.motion-properties-body').scrollTop}}
+ // Explicit phase/group scope switches change views, never sequence data/history.
+ function alignScopeDisplay(){
+  if(!active||!draft||view.scope.value==='playlist')return;
+  const key=playlistCurrentGroup();if(view.scope.value==='group'&&!key){view.scope.value='phase';rememberViewSetting('motionPlaybackScope','phase')}
+  if(!desktop.matches){syncPlaybackPosition();return}
+  const id=view.scope.value==='group'?key?.slice(6):null;
+  if((groupEditor?.id||null)===id)return;
+  pausePlayback();finishScrub(null,true);finishMove(null,true);cancelCoordinatePreview();
+  const state=captureEditorView(),phaseId=data.pageSequenceIds[data.page],board=data;
+  rememberEditorView();
+  const destination=id?groupViews.get(groupRecordKey(id)):phaseViewStates.get(phaseId);
+  groupEditor=id?{id,board:data,editPhaseId:phaseId}:null;groupContext=null;data.activePhaseGroup=null;
+  groupSwitch=true;try{owner=page=null;refresh()}finally{groupSwitch=false}
+  const restored={...state,vertical:destination?.vertical||0,sectionScroll:destination?.sectionScroll||{},propertiesTop:destination?.propertiesTop||0};restoreEditorView(restored);
+  requestAnimationFrame(()=>{if(active&&data===board&&mountedPhaseId===phaseId){followPlaybackTime();syncPlaybackPosition()}});
+ }
+ function captureEditorView(){return {time:draft.time,picked,objectIds:[...selectedObjects],band:selectedBand,recording:recordingBand,clips:[...selectedClips],keys:[...selectedKeys.values()].map(key=>({id:key.id,time:key.frame.time})),keyAnchor:keyAnchor?{id:keyAnchor.id,time:keyAnchor.frame.time}:null,horizontal:view.horizontal.scrollLeft,pixelsPerSecond,vertical:view.timelineScroll.scrollTop,sectionScroll:Object.fromEntries([...view.rows.querySelectorAll('.motion-row-section')].map(n=>[n.dataset.rowSection,n.scrollTop])),propertiesTop:view.root.querySelector('.motion-properties-body').scrollTop}}
  function rememberEditorView(){if(groupContext){rememberGroupView();return}if(active&&mountedPhaseId&&draft&&!unsupported)phaseViewStates.set(mountedPhaseId,captureEditorView())}
  function restoreEditorView(state){
   if(!state)return;
@@ -1614,6 +1806,8 @@
   const band=draft.starts.find(group=>group.id===state.band),recording=draft.starts.find(group=>group.id===state.recording);if(recording)selectRecordingBand(recording);if(band)selectRecordingBand(band,{inspect:true});else if(state.picked&&rows.has(state.picked))selectObject(state.picked,{objectIds:state.objectIds});
   for(const id of state.clips||[])if(draft.starts.some(group=>group.id===id))selectedClips.add(id);updateClipSelection();
   for(const key of state.keys||[]){const frame=draft.tracks.get(key.id)?.find(frame=>frame.time===key.time),node=rows.get(key.id)?.markers.get(key.time);if(frame&&node)pickKey(key.id,frame,node,true)}
+  if(state.keyAnchor)keyAnchor=selectedKeyRecords().find(key=>key.id===state.keyAnchor.id&&key.frame.time===state.keyAnchor.time)||keyAnchor;
+  if(selectedKeys.size)syncKeySelection();
   setTime(state.time,{snap:false});
   requestAnimationFrame(()=>{if(token!==viewRestoreToken||!active||data!==board||mountedPhaseId!==phaseId)return;fit();syncTimelineScroll((state.horizontal||0)*pixelsPerSecond/(state.pixelsPerSecond||100));view.timelineScroll.scrollTop=state.vertical||0;for(const node of view.rows.querySelectorAll('.motion-row-section'))node.scrollTop=state.sectionScroll?.[node.dataset.rowSection]||0;view.root.querySelector('.motion-properties-body').scrollTop=state.propertiesTop||0;if(Number.isFinite(state.playlistTop))playlistView.list.scrollTop=state.playlistTop});
  }
@@ -1684,11 +1878,12 @@
 
   selectedBand=null;view.bandFields.hidden=true;
   const item=unsupported?null:sequenceObjects(current()).find(object=>object.id===id&&!object.locked&&sequenceTarget(object));pickedItem=item||null;picked=item?.id||(!unsupported&&id===castRowId?castRowId:null);id=picked;
-  for(const row of [...view.rows.querySelectorAll('.motion-track-row'),...view.castRows.children]){const label=row.querySelector('button'),selected=(groupContext?.units.find(unit=>unit.row===row)?.refs.some(ref=>ref.span.index===data.page&&selectedObjects.has(ref.item.id))||selectedObjects.has(row.dataset.id))||picked===castRowId&&row.dataset.id===castRowId;label?.setAttribute('aria-pressed',String(selected));label?.classList.toggle('selected',selected);row.classList.toggle('selected',selected)}
+  const groupSelectedRows=new Set(groupContext?.units.filter(unit=>unit.refs.some(ref=>ref.span.index===data.page&&selectedObjects.has(ref.item.id))).map(unit=>unit.row));
+  for(const row of [...view.rows.querySelectorAll('.motion-track-row'),...view.castRows.children]){const label=row.querySelector('button'),selected=groupSelectedRows.has(row)||selectedObjects.has(row.dataset.id)||picked===castRowId&&row.dataset.id===castRowId;if(label&&label.getAttribute('aria-pressed')!==String(selected))label.setAttribute('aria-pressed',String(selected));label?.classList.toggle('selected',selected);row.classList.toggle('selected',selected)}
   view.empty.hidden=!!item;view.fields.hidden=!item;
-  for(const [objectId,node]of objects)node.classList.toggle('motion-object-selected',selectedObjects.has(objectId));
+  for(const [objectId,node]of objects)node.classList.toggle('motion-object-selected',selectedKeys.size?objectId===picked:selectedObjects.has(objectId));
   paintSelectedGhosts();
-  if(item){const recorded=recordingClipAt(id,draft.time),motion=recorded?ensureMotion(id,recorded):motionFor(id);if(motion)draft.activeMotions.set(id,motion.id);recordingBand=motion?.startId||null;showPosition(positionAt(item));updateAppearanceControls()}
+  if(item){const recorded=recordingClipAt(id,draft.time),motion=recorded?ensureMotion(id,recorded):motionFor(id);if(motion)draft.activeMotions.set(id,motion.id);recordingBand=motion?.startId||null;showPosition(positionAt(item,propertyTime()));updateAppearanceControls()}
   updateClipSelection();markActiveKey();
  }
  function snapshot(){
@@ -1778,13 +1973,14 @@
   const row=document.createElement('div');row.className='motion-track-row';row.dataset.id=id;
    const button=document.createElement('button');button.type='button';button.className='motion-track-label';configureListRow(button);const icon=document.createElement(item?'img':'span');icon.className='motion-object-icon'+(item?'':' motion-cast-icon');if(item){icon.draggable=false;icon.src=layerObjectIcon(item);icon.alt=''}else icon.setAttribute('aria-hidden','true');const label=document.createElement('span');label.textContent=title;button.append(icon,label);button.title=label.textContent;button.setAttribute('aria-pressed','false');
    if(item)bindRowReorder(button,id);
-   button.onclick=event=>selectObjectRow(id,event);const track=document.createElement('div');track.className='motion-track';track.setAttribute('aria-label',button.textContent+'の時間軸');track.onpointerdown=event=>{if(event.target.closest('.motion-keyframe,.motion-row-clip'))return;selectObject(id);chooseTime(event,track)};const trackViewport=document.createElement('div');trackViewport.className='motion-track-viewport';trackViewport.append(track);row.append(button,trackViewport);(id===castRowId?view.castRows:view.rows).append(row);rows.set(id,{id,track,label:title,markers:new Map()});
+   button.onclick=event=>selectObjectRow(id,event);const track=document.createElement('div');track.className='motion-track';track.setAttribute('aria-label',button.textContent+'の時間軸');track.onpointerdown=event=>{if(event.target.closest('.motion-keyframe,.motion-row-clip'))return;selectObject(id);chooseTime(event,track)};const trackViewport=document.createElement('div');trackViewport.className='motion-track-viewport';trackViewport.append(track);trackViewport.onpointerdown=event=>{if(event.target===trackViewport)track.onpointerdown?.(event)};row.append(button,trackViewport);(id===castRowId?view.castRows:view.rows).append(row);rows.set(id,{id,track,label:title,markers:new Map()});
  }
  function refresh(){
   if(active){lockContentEdits();renderPlaylist()}
   const enabled=modeAvailable();view.button.hidden=false;view.separator.hidden=false;view.button.disabled=!enabled;if(storageFailure)view.button.title='シーケンスの保存先を読み込めません。再読み込みしてください';
   if(!enabled){leave();return}
   if(!active)return;
+  if(!data.activePhaseGroup&&data.pageGroupIds?.[data.page]){let last=groupPhaseSelections.get(data);if(!last){last=new Map();groupPhaseSelections.set(data,last)}last.set(data.pageGroupIds[data.page],data.pageSequenceIds[data.page])}
   if(groupEditor&&(groupEditor.board!==data||!playlistEntries().includes(groupKey(groupEditor.id))))groupEditor=null;const nextGroup=groupEditor?groupKey(groupEditor.id):data.activePhaseGroup||null,nextUnsupported=!targetSupported();
   if(owner===data&&page===current()&&ownerGroup===nextGroup&&unsupported===nextUnsupported){if(preview){preview.classList.toggle('grid-hidden',!gridVisible);const step=stage.style.getPropertyValue('--grid-step');if(preview.style.getPropertyValue('--grid-step')!==step)preview.style.setProperty('--grid-step',step)}return;}
   invalidatePlaybackRange();buildGroupContext();if(!groupContext)groupLayoutDirty=false;const nextPhaseId=playlistSelected()?data.pageSequenceIds?.[data.page]:null,phaseChanged=mountedPhaseId!==nextPhaseId;viewRestoreToken++;
@@ -1824,7 +2020,7 @@
   for(const node of [view.source,document.getElementById('toggleObjectList')])lock(node);
   for(const node of view.button.parentElement.querySelectorAll('button:not(#motionToggle):not(#gridToggle):not(#clearBtn):not(.phone-content-icon):not(.phone-display-menu-toggle):not(.phone-icon-help-toggle)')){lock(node);toolbarLocks.set(node,node.getAttribute('aria-disabled'));node.setAttribute('aria-disabled','true');node.classList.add('motion-toolbar-disabled')}
   view.clearButtonState={title:view.clearButton.getAttribute('title'),'aria-label':view.clearButton.getAttribute('aria-label')};view.clearButton.title='表示中フェーズのタイムラインをすべて削除';view.clearButton.setAttribute('aria-label',view.clearButton.title);
-  owner=page=null;refresh();if(active)window.Bolxiv.editorMode?.remember('sequence');
+  owner=page=null;refresh();alignScopeDisplay();if(active)window.Bolxiv.editorMode?.remember('sequence');
  }
  function install(){
   if(view)return;
@@ -1847,10 +2043,11 @@
   scale.querySelectorAll('span:not(.motion-playhead)').forEach(tick=>tick.remove());
   for(let time=0;time<=10000;time+=1000){const tick=document.createElement('span');tick.dataset.rulerTime=String(time);tick.textContent=(time/1000)+'秒';if(time===10000)tick.className='motion-last-tick';placeMarker(tick,time);scale.insertBefore(tick,scale.querySelector('.motion-playhead'))}
   const headLineViewport=document.createElement('div');headLineViewport.className='motion-playhead-line-viewport';headLineViewport.setAttribute('aria-hidden','true');headLineViewport.innerHTML='<div class="motion-playhead-line-track"><span class="motion-playhead-line"></span></div>';timeline.append(headLineViewport);headLineViewport.querySelector('.motion-playhead-line').onpointerdown=event=>{const key=keyAtPointer(event),clip=document.elementsFromPoint(event.clientX,event.clientY).map(node=>node.closest?.('.motion-row-clip')).find(node=>node&&view.root.contains(node));if(key)key.onpointerdown(event);else if(clip)clip.onpointerdown(event);else chooseTime(event,scale)};
+  const snapGuide=document.createElement('span');snapGuide.className='motion-snap-guide';snapGuide.hidden=true;headLineViewport.querySelector('.motion-playhead-line-track').append(snapGuide);
   const groupLines=document.createElement('div');groupLines.className='motion-phase-lines';const phaseLineViewport=document.createElement('div');phaseLineViewport.className='motion-phase-line-viewport';phaseLineViewport.setAttribute('aria-hidden','true');const phaseLineTrack=document.createElement('div');phaseLineTrack.className='motion-playhead-line-track';phaseLineTrack.append(groupLines);phaseLineViewport.append(phaseLineTrack);timeline.append(phaseLineViewport);const headLine=headLineViewport.querySelector('.motion-playhead-line');headLine.onpointermove=event=>{if(!timeDrag)headLine.style.cursor=keyAtPointer(event)||document.elementsFromPoint(event.clientX,event.clientY).some(node=>node.closest?.('.motion-row-clip'))?'grab':''};headLine.onpointerleave=()=>headLine.style.removeProperty('cursor');
   source.before(root);
   installPlaylist();
-  view={root,source,button,separator,buttonLabel,horizontal,timelineScroll,timelineHeader,castRows,groupLines,propertiesTitle:root.querySelector('.motion-properties h3'),play:root.querySelector('[data-motion-play]'),rewind:root.querySelector('[data-motion-rewind]'),scale:root.querySelector('.motion-time-scale'),elapsed:root.querySelector('.motion-playback output'),timeInput:root.querySelector('[data-motion-time]'),navigationSlot:root.querySelector('.motion-navigation-slot'),preview:root.querySelector('.motion-preview'),viewport:root.querySelector('.motion-canvas-viewport'),rows:root.querySelector('.motion-track-rows'),timelineHint:root.querySelector('.motion-timeline-hint'),empty:root.querySelector('.motion-empty'),fields:root.querySelector('.motion-fields'),name:root.querySelector('.motion-object-name>span'),nameIcon:root.querySelector('.motion-object-name>img'),timeLabel:root.querySelector('.motion-time-label'),visible:root.querySelector('[data-motion-visible]')};
+  view={root,source,button,separator,buttonLabel,snapGuide,horizontal,timelineScroll,timelineHeader,castRows,groupLines,propertiesTitle:root.querySelector('.motion-properties h3'),play:root.querySelector('[data-motion-play]'),rewind:root.querySelector('[data-motion-rewind]'),scale:root.querySelector('.motion-time-scale'),elapsed:root.querySelector('.motion-playback output'),timeInput:root.querySelector('[data-motion-time]'),navigationSlot:root.querySelector('.motion-navigation-slot'),preview:root.querySelector('.motion-preview'),viewport:root.querySelector('.motion-canvas-viewport'),rows:root.querySelector('.motion-track-rows'),timelineHint:root.querySelector('.motion-timeline-hint'),empty:root.querySelector('.motion-empty'),fields:root.querySelector('.motion-fields'),name:root.querySelector('.motion-object-name>span'),nameIcon:root.querySelector('.motion-object-name>img'),timeLabel:root.querySelector('.motion-time-label'),visible:root.querySelector('[data-motion-visible]')};
   // Move the existing control DOM once; references and playback handlers stay shared.
   const {section:playbackPanel,box:playbackBody}=createStaticPanel({id:'sequencePlaybackPanel',title:'プレイコントロール',titleId:'sequencePlaybackTitle',bodyId:'sequencePlaybackBody'});
   playbackPanel.classList.add('sequence-playback-panel','workspace-theme-ui');playbackPanel.hidden=true;playbackPanel.style.setProperty('display','none','important');
@@ -1858,13 +2055,13 @@
   playbackBody.append(root.querySelector('.motion-playback'));const sidebar=root.querySelector('.motion-sidebar');root.append(sidebar);sidebar.prepend(playbackPanel);window.Bolxiv.workspaceBackground?.refreshScopes(playbackPanel);playlistView.playbackPanel=playbackPanel;
   for(const axis of ['x','y']){const control=createPropertyNumberField({label:axis.toUpperCase()+'座標',rangeId:'motionPosition'+axis.toUpperCase(),numberId:'motionPosition'+axis.toUpperCase()+'Spin',valueId:'motionPosition'+axis.toUpperCase()+'Value',value:0,unit:' px',min:0,max:640,step:1,className:'motion-position-axis',linkLabel:true});view.fields.querySelector('.motion-position-fields').append(control.field);control.number.setAttribute('data-motion-'+axis,'');control.range.setAttribute('data-motion-'+axis+'-range','');view[axis]=control.number;view[axis+'Range']=control.range;view[axis+'Value']=control.value;control.number.disabled=control.range.disabled=true;
    bindPropertyEditSession([control.range],{onInput:input=>previewCoordinate(axis,input),onFinish:finishCoordinatePreview,onCancel:cancelCoordinatePreview,keyboard:true});}
-  const moveRow=document.createElement('label');moveRow.className='property-control-label';moveRow.innerHTML='移動方法<select class="property-select-control" data-motion-move-method><option value="mixed" hidden disabled>混在</option><option value="linear">等速</option><option value="in">加速</option><option value="out">減速</option><option value="in-out">加速・減速</option></select>';view.timeInput.parentElement.after(moveRow);view.moveMethod=moveRow.querySelector('select');view.moveMethod.disabled=true;view.moveMethod.onchange=()=>{const keys=selectedKeyRecords();if(!keys.length||view.moveMethod.disabled)return;sequenceHistory();for(const key of keys){if(view.moveMethod.value==='linear')delete key.frame.moveMethod;else key.frame.moveMethod=view.moveMethod.value}setTime(draft.time,{snap:false});persistDraft()};
+  const moveRow=document.createElement('label');moveRow.className='property-control-label';moveRow.innerHTML='移動方法<select class="property-select-control" data-motion-move-method><option value="mixed" hidden disabled>混在</option><option value="linear">等速</option><option value="in">加速</option><option value="out">減速</option><option value="in-out">加速・減速</option></select>';view.timeInput.parentElement.after(moveRow);view.moveMethod=moveRow.querySelector('select');view.moveMethod.disabled=true;view.moveMethod.onchange=changeMoveMethod;
   view.clearButton=clear;view.clearConfirmation=createConfirmationView({id:'motionClearTimelineDialog',messageId:'motionClearTimelineMessage',cancelId:'motionClearTimelineCancel',confirmId:'motionClearTimelineConfirm',autofocus:true,captureEscape:true,onConfirm:clearTimeline});
   clear.addEventListener('click',event=>{if(!active)return;event.preventDefault();event.stopImmediatePropagation();requestClearTimeline()},true);
   button.onclick=()=>active?leave():enter();
   Object.assign(view,{startError,startControls:[],startButtons:new Map()});
   const phaseHeader=document.createElement('div');phaseHeader.className='motion-group-phase-header panel-surface-controls';phaseHeader.hidden=true;phaseHeader.innerHTML='<button type="button" class="motion-phase-jump" aria-label="フェーズを選んで移動" title="フェーズを選んで移動" aria-haspopup="menu" aria-controls="motionPhaseJumpMenu" aria-expanded="false"><span class="motion-object-icon" aria-hidden="true"></span><span class="motion-phase-label">フェーズ ▾</span></button><div class="motion-phase-viewport"><div class="motion-phase-strip"></div></div>';timelineTitle.after(phaseHeader);view.groupPhaseHeader=phaseHeader;view.groupBoundaries=phaseHeader.querySelector('.motion-phase-strip');installGroupPhaseJump();
-  timelineTitle.oncontextmenu=event=>{if(!groupContext)return;event.preventDefault();openGroupRowMenu(event,null)};
+  timelineTitle.oncontextmenu=event=>{if(!groupContext||event.target.closest('.motion-time-scale,button,input,textarea,select'))return;event.preventDefault();openGroupRowMenu(event,null)};
 
   const addSlot=document.createElement('span');addSlot.className='motion-row-add-slot panel-surface-controls';view.addSlot=addSlot;view.bandAddActions=[];
   for(let index=0;index<2;index++)createClipAddButton(index);
@@ -1893,10 +2090,11 @@
   installTimeRange();
   view.scope=root.querySelector('[data-motion-scope]');view.seek=root.querySelector('[data-motion-seek]');const seekContainer=document.createElement('div');seekContainer.className='motion-seek-container';view.seek.before(seekContainer);view.seekBoundaries=document.createElement('div');view.seekBoundaries.className='motion-seek-boundaries';view.seekBoundaries.setAttribute('aria-hidden','true');seekContainer.append(view.seek,view.seekBoundaries);view.scope.value=['playlist','group'].includes(viewSettings.motionPlaybackScope)?viewSettings.motionPlaybackScope:'phase';
   installPlaybackSpeed();installTimelineZoom();
-  view.scope.onchange=()=>{pausePlayback();rememberViewSetting('motionPlaybackScope',view.scope.value);syncPlaybackPosition()};view.seek.oninput=()=>seekPlayback(view.seek.value);
-  view.play.onclick=()=>play();view.rewind.onclick=()=>{finishScrub(null);finishMove(null,true);const first=playbackRange()[0];if(first)visitPlaybackPhase(first,0);else setTime(0);syncTimelineScroll(0)};
+  view.scope.onchange=()=>{pausePlayback();alignScopeDisplay();rememberViewSetting('motionPlaybackScope',view.scope.value);syncPlaybackPosition()};view.seek.oninput=()=>seekPlayback(view.seek.value);
+  view.play.onclick=()=>play();view.rewind.onclick=()=>{finishScrub(null);finishMove(null,true);clearKeysForTime();const first=playbackRange()[0];if(first)visitPlaybackPhase(first,0);else setTime(0);syncTimelineScroll(0)};
   view.scale.onpointerdown=event=>{if(document.activeElement!==view.scale)view.scale.focus({preventScroll:true});chooseTime(event,view.scale)};
-  view.scale.onkeydown=event=>{const change=event.key==='ArrowLeft'?-stepMs:event.key==='ArrowRight'?stepMs:null;if(change!==null||['Home','End'].includes(event.key)){event.preventDefault();event.stopPropagation();groupContext?seekGroupTime(event.key==='Home'?0:event.key==='End'?timelineDurationMs:groupTime()+change):setTime(event.key==='Home'?0:event.key==='End'?timelineDurationMs:draft.time+change)}};
+  view.scale.onkeydown=event=>{const change=event.key==='ArrowLeft'?-stepMs:event.key==='ArrowRight'?stepMs:null;if(change!==null||['Home','End'].includes(event.key)){event.preventDefault();event.stopPropagation();clearKeysForTime();groupContext?seekGroupTime(event.key==='Home'?0:event.key==='End'?timelineDurationMs:groupTime()+change):setTime(event.key==='Home'?0:event.key==='End'?timelineDurationMs:draft.time+change)}};
+  for(const type of ['keydown','keyup'])window.addEventListener(type,changeDragSnapAlt,true);
   view.root.addEventListener('pointermove',queueScrubPointer,true);
   view.root.addEventListener('pointerup',event=>{if(timeDrag&&event.pointerId===timeDrag.pointerId){event.preventDefault();event.stopPropagation();finishScrub(event)}},true);
   for(const type of ['pointercancel','lostpointercapture'])view.root.addEventListener(type,event=>finishScrub(event,true),true);
@@ -1907,6 +2105,12 @@
   view.preview.addEventListener('pointerup',event=>{if(pointerDrag){event.preventDefault();event.stopPropagation();finishMove(event)}});
   for(const type of ['pointercancel','lostpointercapture'])view.preview.addEventListener(type,event=>finishMove(event,true));
   view.preview.addEventListener('dragstart',event=>event.preventDefault());view.preview.addEventListener('contextmenu',event=>event.preventDefault());
+  // Cancel only the browser fallback; let target-specific sequence menus run.
+  window.addEventListener('contextmenu',event=>{
+   if(!active||!(event.target instanceof Element))return;
+   if(allowNativeContextMenu(event.target)&&!event.target.matches('input[type="range"],input[type="checkbox"],input[type="radio"]'))return;
+   if(event.target.closest('#motionWorkspace,#sequencePlaybackPanel,.object-layout-rect'))event.preventDefault();
+  },true);
   window.addEventListener('blur',()=>{endRowReorder();finishTimelineResize(true);pausePlayback();finishScrub(null,true);if(pointerDrag)finishMove(null,true)});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){endRowReorder();finishTimelineResize(true);pausePlayback();finishScrub(null,true);finishMove(null,true)}});
   let lastViewportWidth=view.viewport.clientWidth;
@@ -1914,7 +2118,7 @@
   document.addEventListener('board-view-mode-changed',()=>{leave();scheduleRefresh()});document.addEventListener('menu-context-changing',event=>{if(active&&event.detail?.source!=='sequence')leave()});
   for(const type of ['pointerdown','focusin'])document.addEventListener(type,event=>{if(!active||!(event.target instanceof Element))return;const node=event.target;if(node.closest('#sequencePlaylist,#sequencePlaylistAddMenu'))setHistoryTarget('playlist');else if(node.closest('#motionWorkspace')&&!node.closest('#sequencePlaybackPanel'))setHistoryTarget('sequence')},true);
   // The prototype cannot execute normal object editing through a retained canvas selection.
-  window.addEventListener('keydown',event=>{if(!active||!desktop.matches)return;if(view.phaseJumpMenu&&!view.phaseJumpMenu.hidden&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closePhaseJump();view.phaseJump.focus({preventScroll:true});return}if(view.speedMenu&&!view.speedMenu.hidden&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeSpeedMenu();view.speed.focus({preventScroll:true});return}if(event.key==='Escape'&&(pointerDrag||timeDrag)){finishScrub(null,true);finishMove(null,true);event.preventDefault();event.stopImmediatePropagation();return}if(event.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();motionHistory(event.key.toLowerCase()==='y'||event.shiftKey);return}if(event.target.closest?.('#contentPanel'))return;if(event.key==='Escape'&&(pointerDrag||timeDrag)){finishScrub(null,true);finishMove(null,true);event.preventDefault();event.stopImmediatePropagation();return}if(event.key==='Escape'&&selectedKeys.size){clearKeySelection();markActiveKey();event.preventDefault();event.stopImmediatePropagation();return}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='g'){event.preventDefault();event.stopImmediatePropagation();groupClips(event.shiftKey);return}if(event.key==='F2'&&selectedBand){event.preventDefault();event.stopImmediatePropagation();renameClip();return}if(event.key==='Delete'){if(selectedBand)deleteBand();else deleteKey();event.preventDefault();event.stopImmediatePropagation();return}if(['Backspace','F2'].includes(event.key)||(event.ctrlKey||event.metaKey)&&['v','x','d','z','y','g'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation()}},true);
+  window.addEventListener('keydown',event=>{if(!active||!desktop.matches)return;if(view.phaseJumpMenu&&!view.phaseJumpMenu.hidden&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closePhaseJump();view.phaseJump.focus({preventScroll:true});return}if(view.speedMenu&&!view.speedMenu.hidden&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeSpeedMenu();view.speed.focus({preventScroll:true});return}if(event.key==='Escape'&&(pointerDrag||timeDrag)){finishScrub(null,true);finishMove(null,true);event.preventDefault();event.stopImmediatePropagation();return}if(event.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();motionHistory(event.key.toLowerCase()==='y'||event.shiftKey);return}if(event.target.closest?.('#contentPanel'))return;if(handleTimelineArrow(event))return;if(event.key==='Escape'&&(pointerDrag||timeDrag)){finishScrub(null,true);finishMove(null,true);event.preventDefault();event.stopImmediatePropagation();return}if(event.key==='Escape'&&selectedKeys.size){clearKeySelection();if(pickedItem)showPosition(positionAt(pickedItem));markActiveKey();event.preventDefault();event.stopImmediatePropagation();return}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='g'){event.preventDefault();event.stopImmediatePropagation();groupClips(event.shiftKey);return}if(event.key==='F2'&&selectedBand){event.preventDefault();event.stopImmediatePropagation();renameClip();return}if(event.key==='Delete'){if(selectedBand)deleteBand();else deleteKey();event.preventDefault();event.stopImmediatePropagation();return}if(['Backspace','F2'].includes(event.key)||(event.ctrlKey||event.metaKey)&&['v','x','d','z','y','g'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation()}},true);
   // Keep navigation and pane disclosure live, but block row editing and reordering
   // before their delegated handlers can change ordinary content data.
   for(const type of ['pointerdown','click','dblclick','contextmenu','dragstart','dragover','drop','input','change','keydown'])window.addEventListener(type,event=>{

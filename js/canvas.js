@@ -1734,14 +1734,14 @@ function setBoardDisplayZoom(value,remember=true,recenter=true){const preview=ma
 
 ;
 // Hover is restricted to a desktop mouse; touch and keyboard retain explicit activation.
-function bindSubmenuHover(toggle,submenu,open,close){
+function bindSubmenuHover(toggle,submenu,open,close,{immediateSiblingClose=false,focusOnHover=false,closeDelay=450}={}){
  const root=toggle.closest('[role="menu"]');
  if(!root._submenuHover){
-  const state={items:[],openTimer:null,closeTimer:null,origin:null};root._submenuHover=state;
+  const state={items:[],openTimer:null,closeTimer:null,origin:null,immediateSiblingClose,focusOnHover,closeDelay};root._submenuHover=state;
   const desktop=()=>matchMedia('(min-width:851px) and (hover:hover) and (pointer:fine)').matches;
   const cancel=()=>{clearTimeout(state.openTimer);clearTimeout(state.closeTimer);state.openTimer=state.closeTimer=null};root._cancelSubmenuHover=cancel;
   const closeAll=()=>state.items.forEach(item=>item.close());
-  const laterClose=(delay=450)=>{cancel();state.closeTimer=setTimeout(()=>{state.closeTimer=null;closeAll()},delay)};state.cancel=cancel;state.laterClose=laterClose;state.desktop=desktop;
+  const laterClose=(delay=state.closeDelay)=>{cancel();state.closeTimer=setTimeout(()=>{state.closeTimer=null;closeAll()},delay)};state.cancel=cancel;state.laterClose=laterClose;state.desktop=desktop;
   // Protect diagonal travel into an offset child without delaying unrelated rows.
   const movingToChild=event=>{
    const origin=state.origin;if(!origin||performance.now()-origin.time>700)return false;
@@ -1759,8 +1759,10 @@ function bindSubmenuHover(toggle,submenu,open,close){
    if(child){cancel();return}
    const item=state.items.find(item=>item.toggle.contains(event.target));
    const protect=movingToChild(event);
-   if(root.id==='headerActions'){state.activeToggle=item?.toggle||null;if(!protect)state.items.filter(other=>other!==item).forEach(other=>other.close())}
-   if(!item){laterClose(protect?600:450);return}
+   if(root.id==='headerActions')state.activeToggle=item?.toggle||null;
+   if((root.id==='headerActions'||state.immediateSiblingClose)&&!protect)state.items.filter(other=>other!==item).forEach(other=>other.close());
+   if(state.focusOnHover&&!protect){const action=event.target.closest('button[role="menuitem"]');if(action&&!action.disabled&&action.closest('[role="menu"]')===root&&document.activeElement!==action)action.focus({preventScroll:true})}
+   if(!item){laterClose(protect?600:state.closeDelay);return}
    cancel();if(item.toggle.disabled)return;
    state.openTimer=setTimeout(()=>{state.openTimer=null;if(root.hidden||!desktop()||!item.toggle.getClientRects().length)return;state.items.filter(other=>other!==item).forEach(other=>other.close());const wasHidden=item.submenu.hidden;item.open(true);if(wasHidden&&!item.submenu.hidden)item.submenu._openedByHover=true},protect?600:140);
   });
