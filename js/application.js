@@ -14,3 +14,6 @@ window.BolxivApplicationFiles = [
   "js/workspace-background.js",
   "js/drive-sync.js"
 ];
+
+// Included in distribution and integrity checks, but never prefetched at startup.
+window.BolxivDeferredFiles = Object.freeze({usage:"js/help-usage-images.js",screen:"js/help-screen-images.js",intro:"js/help-intro-content.js"});

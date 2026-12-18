@@ -37,6 +37,12 @@
  domReady.then(()=>{
   const manifest=window.BolxivIntegrity;
   if(manifest?.schema!==1||!manifest.files)throw new Error('照合表の形式が不正です');
+  const helpLoads=new Map();
+  window.BolxivLoadHelpArtwork=kind=>{
+   const file=manifest.deferred?.[kind];if(!file||!manifest.files[file])return Promise.reject(new Error('説明画像のファイル情報がありません。'));
+   if(!helpLoads.has(file)){const pending=script(file,manifest.files[file]).catch(error=>{helpLoads.delete(file);throw error});helpLoads.set(file,pending)}
+   return helpLoads.get(file);
+  };
   let styles=Array.from(document.querySelectorAll('link[rel="bolxiv-stylesheet"]')).filter(node=>{if(node.hasAttribute('data-startup-style')&&document.getElementById('startupInline')){node.remove();return false}return true});
   // Preserve source order while limiting stylesheet transfers on small local servers.
   let styleIndex=0;

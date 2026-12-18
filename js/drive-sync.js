@@ -27,8 +27,9 @@
   async function part(kind,value){let hash=kind==='asset'?assetHashes.get(value):null;if(!hash){hash=await fingerprint({kind,value});if(kind==='asset')assetHashes.set(value,hash)}if(!parts.has(hash))parts.set(hash,{kind,value,hash});return {hash,kind}}
   const {contents,phaseMasters,phaseMasterGroups,imageLibrary,...header}=payload.content;
   const {presets,...presetHeader}=payload.presets;
-  const manifest={format:'bolxiv-drive-manifest',version:1,header:await part('header',header),
-   contents:await Promise.all(contents.map(async({pages,...metadata})=>({metadata:await part('content',metadata),pages:await Promise.all(pages.map(page=>part('phase',page)))}))),
+  const modern=payload.content.version>=6;
+  const manifest={format:'bolxiv-drive-manifest',version:modern?2:1,header:await part('header',header),
+   contents:await Promise.all(contents.map(async({pages,sequenceData,...metadata})=>({metadata:await part('content',metadata),pages:await Promise.all(pages.map(page=>part('phase',page))),...(sequenceData?{sequence:{schema:sequenceData.schema,phases:await Promise.all(sequenceData.phases.map(async([id,value])=>({id,data:await part('sequence',value)}))),groups:await Promise.all(sequenceData.groups.map(async([id,value])=>({id,data:await part('sequence-group',value)})))}}:{})}))),
    fields:await Promise.all(phaseMasters.map(value=>part('field',value))),groups:await part('groups',phaseMasterGroups||[]),
    images:await Promise.all(Object.entries(imageLibrary||{}).map(async([id,{source,...metadata}])=>({id,metadata,source:await part('asset',source)}))),
    presetHeader:await part('header',presetHeader),presets:await Promise.all(presets.map(async preset=>{
@@ -63,7 +64,7 @@
   async readFile(id){return (await this.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media')).json()}
   async plan(payload){let plan=this.plans.get(payload);if(!plan){plan=await packWorkspace(payload,this.assetHashes);this.plans.set(payload,plan)}return plan}
   async readPart(ref){
-   if(!ref||typeof ref.id!=='string'||!ref.id||!/^([a-f0-9]{64})$/.test(ref.hash)||!['header','content','phase','field','groups','asset','preset'].includes(ref.kind))throw Error('保存データの参照が不正です');
+   if(!ref||typeof ref.id!=='string'||!ref.id||!/^([a-f0-9]{64})$/.test(ref.hash)||!['header','content','phase','field','groups','asset','preset','sequence','sequence-group'].includes(ref.kind))throw Error('保存データの参照が不正です');
    const key=ref.id+'/'+ref.hash;let promise=this.partCache.get(key);
    if(!promise&&this.localParts.get(ref.hash)?.kind===ref.kind){promise=Promise.resolve(this.localParts.get(ref.hash).value);this.partCache.set(key,promise)}
    if(this.knownParts)this.knownParts.set(ref.hash,{id:ref.id,appProperties:{hash:ref.hash,kind:ref.kind}});
@@ -73,11 +74,16 @@
   async read(id,localPayload=null){
    const value=await this.readFile(id);if(value?.format!==FORMAT)throw Error('対応するDrive保存データではありません');
    if(value.version===1&&value.payload)return value.payload;
-   const m=value.manifest;if(value.version!==2||m?.format!=='bolxiv-drive-manifest'||m.version!==1||!['contents','fields','images','presets'].every(k=>Array.isArray(m[k])))throw Error('対応するDrive保存形式ではありません');
+   const m=value.manifest;if(!((value.version===2&&m?.version===1)||(value.version===3&&m?.version===2))||m?.format!=='bolxiv-drive-manifest'||!['contents','fields','images','presets'].every(k=>Array.isArray(m[k])))throw Error('対応するDrive保存形式ではありません');
+   for(const c of m.contents)if(!Array.isArray(c.pages)||c.sequence&&(c.sequence.schema!==1||!Array.isArray(c.sequence.phases)||!Array.isArray(c.sequence.groups)))throw Error('シーケンスの参照一覧が不正です');
    if(localPayload)this.localParts=(await this.plan(localPayload)).parts;
-   const refs=[m.header,m.groups,m.presetHeader,...m.contents.flatMap(c=>[c.metadata,...c.pages]),...m.fields,...m.images.map(i=>i.source),...m.presets.flatMap(p=>[p.data,...p.sources.map(s=>s.source)])];
+   const refs=[m.header,m.groups,m.presetHeader,...m.contents.flatMap(c=>[c.metadata,...c.pages,...(c.sequence?[...c.sequence.phases,...c.sequence.groups].map(entry=>entry.data):[])]),...m.fields,...m.images.map(i=>i.source),...m.presets.flatMap(p=>[p.data,...p.sources.map(s=>s.source)])];
    await limitedMap(refs,ref=>this.readPart(ref));
-   const content=await this.readPart(m.header);content.contents=await Promise.all(m.contents.map(async c=>({...await this.readPart(c.metadata),pages:await Promise.all(c.pages.map(ref=>this.readPart(ref)))})));
+   const content=await this.readPart(m.header);content.contents=await Promise.all(m.contents.map(async c=>{
+    const board={...await this.readPart(c.metadata),pages:await Promise.all(c.pages.map(ref=>this.readPart(ref)))};
+    if(c.sequence){if(c.sequence.schema!==1||!Array.isArray(c.sequence.phases)||!Array.isArray(c.sequence.groups))throw Error('シーケンスの参照一覧が不正です');board.sequenceData={schema:1,phases:await Promise.all(c.sequence.phases.map(async entry=>{if(entry.data?.kind!=='sequence')throw Error('シーケンスの参照が不正です');return [entry.id,await this.readPart(entry.data)]})),groups:await Promise.all(c.sequence.groups.map(async entry=>{if(entry.data?.kind!=='sequence-group')throw Error('グループの参照が不正です');return [entry.id,await this.readPart(entry.data)]}))}}
+    return board;
+   }));
    content.phaseMasters=await Promise.all(m.fields.map(ref=>this.readPart(ref)));content.phaseMasterGroups=await this.readPart(m.groups);
    content.imageLibrary=Object.fromEntries(await Promise.all(m.images.map(async image=>[image.id,{...image.metadata,source:await this.readPart(image.source)}])));
    const presets=await this.readPart(m.presetHeader);presets.presets=await Promise.all(m.presets.map(async entry=>{const p=await this.readPart(entry.data);for(const {index,source}of entry.sources){if(!p.items?.[index])throw Error('プリセットの画像参照が不正です');p.items[index].src=await this.readPart(source)}return p}));return {content,presets};
@@ -110,7 +116,7 @@
     this.partCache.set(ref.id+'/'+ref.hash,Promise.resolve(part.value));if(assigned.has(part.hash))this.onProgress({stage:'parts',done:++completed,total:missing.length});
    });
    const link=value=>Array.isArray(value)?value.map(link):value&&typeof value==='object'?(Object.keys(value).length===2&&value.hash&&value.kind?refs.get(value.hash):Object.fromEntries(Object.entries(value).map(([key,v])=>[key,link(v)]))):value;
-   this.onProgress({stage:'commit'});return this.upload({format:FORMAT,version:2,manifest:link(manifest)},{bolxiv:MARKER,summary:Array.from(String(payload.content.contents[0]?.title||'コンテンツ')).slice(0,24).join(''),...Object.fromEntries(parents.map((id,i)=>['parent'+i,id]))},'BOARD_OF_LIGHT_XIV_'+new Date().toISOString()+'.json',ids.at(-1));
+   this.onProgress({stage:'commit'});return this.upload({format:FORMAT,version:manifest.version===2?3:2,manifest:link(manifest)},{bolxiv:MARKER,summary:Array.from(String(payload.content.contents[0]?.title||'コンテンツ')).slice(0,24).join(''),...Object.fromEntries(parents.map((id,i)=>['parent'+i,id]))},'BOARD_OF_LIGHT_XIV_'+new Date().toISOString()+'.json',ids.at(-1));
   }
   // Parts are shared by retained generations and in-flight writers. Never delete them
   // during concurrent saves; only old root manifests use the existing ten-generation rule.
@@ -177,28 +183,33 @@
  async function recordLastUpload(){lastSavedAt=Date.now();paintLastSaved();try{await localRecord('last-upload:'+account,lastSavedAt,true)}catch{console.warn('Drive保存時刻を端末に記録できませんでした')}}
  function paintLastSaved(){const label=node('googleDriveLastSaved');label.hidden=!account;const text=lastSavedAt?'この端末からの最終保存：'+new Date(lastSavedAt).toLocaleString('ja-JP'):'この端末からの最終保存：まだありません';if(label.textContent!==text)label.textContent=text}
  function paint(){paintLastSaved();paintConnection();connect.hidden=!!store;logout.hidden=!store;retry.hidden=(!store&&!resumePending)||busy||!choice.hidden;retry.textContent=reloadRequired?'再読み込み':'再試行';node('googleDriveRecovery').hidden=!backedUp;dialog.querySelector('[data-drive-close]').disabled=busy;connect.disabled=busy||!allowed||!window.google?.accounts?.oauth2;logout.disabled=busy;node('googleDriveUseRemote').disabled=node('googleDriveUseLocal').disabled=busy}
- function payload(){if(window.Bolxiv.phaseMasters.active)window.Bolxiv.phaseMasters.commit();if(!window.Bolxiv.phaseMasters.active)contentBoards[activeContent]=data;return {content:jsonExportPayload(contentBoards,true,{includeSequence:false}),presets:userPresetLibrary.syncPayload()}}
- function empty(value){const c=value.content;return !c.phaseMasters.length&&!c.phaseMasterGroups.length&&!value.presets.presets.length&&c.contents.length===1&&c.contents[0].title==='新規コンテンツ1'&&c.contents[0].pages.length===1&&!c.contents[0].pages[0].length&&(c.contents[0].pageNames||[]).every(n=>n==='新規フェーズ')&&!(c.contents[0].phaseGroups||[]).length&&!(c.contents[0].pageNotes||[]).some(Boolean)}
- function editing(){return !!document.querySelector('input:focus,textarea:focus,[contenteditable="true"]:focus,.selection-marquee')||!!window.Bolxiv.pngPreview?.active||!!document.querySelector('dialog[open]:not(#googleLoginDialog)')}
- async function remember(hash){meta={account,base,hash};await localRecord('state',meta,true);baseline=hash}
+ async function settleLocal(){await window.Bolxiv.motion.whenReady();flushScheduledBoardSave();await window.boardStorage.flush();await window.Bolxiv.motion.flush();if(['content','presets','sequence'].some(source=>window.BolxivSaveStatus.get(source)==='未保存')||window.Bolxiv.motion.saving)throw Error('端末内の保存を確認してください')}
+ function payload(){if(window.Bolxiv.phaseMasters.active)window.Bolxiv.phaseMasters.commit();if(!window.Bolxiv.phaseMasters.active)contentBoards[activeContent]=data;return {content:jsonExportPayload(contentBoards,true,{includeSequence:true,forSync:true}),presets:userPresetLibrary.syncPayload()}}
+ function hasSequence(value){return value.content.contents.some(c=>(c.sequencePlaylist||[]).length||(c.sequenceData?.phases||[]).length||(c.sequenceData?.groups||[]).length)}
+ function legacyPayload(value){const copy=structuredClone(value);copy.content.version=5;for(const board of copy.content.contents){delete board.pageSequenceIds;delete board.sequencePlaylist;delete board.sequenceData}return copy}
+ function empty(value){const c=value.content;return !hasSequence(value)&& !c.phaseMasters.length&&!c.phaseMasterGroups.length&&!value.presets.presets.length&&c.contents.length===1&&c.contents[0].title==='新規コンテンツ1'&&c.contents[0].pages.length===1&&!c.contents[0].pages[0].length&&(c.contents[0].pageNames||[]).every(n=>n==='新規フェーズ')&&!(c.contents[0].phaseGroups||[]).length&&!(c.contents[0].pageNotes||[]).some(Boolean)}
+ function editing(){return !!document.querySelector('input:focus,textarea:focus,[contenteditable="true"]:focus,.selection-marquee')||!!window.Bolxiv.pngPreview?.active||!!window.Bolxiv.motion?.syncBusy||!!document.querySelector('dialog[open]:not(#googleLoginDialog)')}
+ async function remember(hash){meta={account,base,hash,payloadVersion:6};await localRecord('state',meta,true);baseline=hash}
  async function backup(value){await localRecord('backup',value,true);backedUp=value;paint()}
  function validate(value){
-  if(!value?.content||value.content.version!==5||!Array.isArray(value.content.contents)||!value.content.contents.length||value.content.contents.some(c=>!c||!Array.isArray(c.pages)||!c.pages.length||c.pages.some(p=>!Array.isArray(p))))throw Error('Driveのコンテンツデータが不正です');
-  const boards=parseImportedBoards(JSON.stringify(value.content),{includeSequence:false}),presets=userPresetLibrary.prepareSync(value.presets);return {boards,presets};
+  if(!value?.content||![5,6].includes(value.content.version)||!Array.isArray(value.content.contents)||!value.content.contents.length||value.content.contents.some(c=>!c||!Array.isArray(c.pages)||!c.pages.length||c.pages.some(p=>!Array.isArray(p))))throw Error('Driveのコンテンツデータが不正です');
+  const boards=parseImportedBoards(JSON.stringify(value.content),{includeSequence:true,preserveSequenceIds:true}),presets=userPresetLibrary.prepareSync(value.presets);return {boards,presets};
  }
  async function install(value){
   if(!dialog.open)lockForRead();
+  await settleLocal();
+  const historyBefore=contentListHistory.slice(),futureBefore=contentListFuture.slice();
   const prepared=validate(value),previous=payload(),previousPrepared=validate(previous);await backup(previous);applying=true;
   try{
    await window.Bolxiv.setMode('edit');if(readLock)readLock.app.inert=true;if(window.Bolxiv.phaseMasters.active)window.Bolxiv.phaseMasters.leave();
-   userPresetLibrary.replaceForSync(prepared.presets);applyImportedBoards(prepared.boards,'replace',{preserveFieldIds:true});await window.boardStorage.flush();
+   userPresetLibrary.replaceForSync(prepared.presets);applyImportedBoards(prepared.boards,'replace',{preserveFieldIds:true});await settleLocal();
    if(window.BolxivSaveStatus.get('content')==='未保存')throw Error('読み込んだデータを端末に保存できません');
   }catch(error){
-   try{userPresetLibrary.replaceForSync(previousPrepared.presets);applyImportedBoards(previousPrepared.boards,'replace',{preserveFieldIds:true});await window.boardStorage.flush()}catch{say('端末への保存に失敗。退避JSONを保存してください')}
+   try{userPresetLibrary.replaceForSync(previousPrepared.presets);applyImportedBoards(previousPrepared.boards,'replace',{preserveFieldIds:true});await settleLocal();contentListHistory.splice(0,contentListHistory.length,...historyBefore);contentListFuture.splice(0,contentListFuture.length,...futureBefore);contentSelectorCache=null}catch{say('端末への保存に失敗。退避JSONを保存してください')}
    throw error;
   }finally{applying=false}
  }
- function offer(files,message){choice.hidden=false;versions.replaceChildren();for(const file of files){const option=document.createElement('option');option.value=file.id;option.textContent=new Date(file.createdTime).toLocaleString()+' '+(file.appProperties?.summary||'保存データ');versions.append(option)}versions.hidden=!files.length;dialog.querySelector('label[for=googleDriveVersion]').hidden=!files.length;node('googleDriveUseRemote').hidden=!files.length;node('googleDriveChoiceText').textContent=message;clearTimeout(timer);say('データの選択が必要');paint();if(!dialog.open)dialog.showModal()}
+ function offer(files,message){if(files.length)message+=' 選んだ側のシーケンス・プレイリストも含めて置き換えます。旧データに含まれない動きは引き継がれません。';choice.hidden=false;versions.replaceChildren();for(const file of files){const option=document.createElement('option');option.value=file.id;option.textContent=new Date(file.createdTime).toLocaleString()+' '+(file.appProperties?.summary||'保存データ');versions.append(option)}versions.hidden=!files.length;dialog.querySelector('label[for=googleDriveVersion]').hidden=!files.length;node('googleDriveUseRemote').hidden=!files.length;node('googleDriveChoiceText').textContent=message;clearTimeout(timer);say('データの選択が必要');paint();if(!dialog.open)dialog.showModal()}
  function pauseForReload(message){reloadRequired=true;clearTimeout(timer);say(message+' この端末の変更は保持しています。読み込むにはリロードしてください。');paint()}
  function fail(error,action='auto'){
   clearTimeout(timer);if(error.name==='AbortError'&&!store)return;
@@ -209,10 +220,11 @@
  }
  async function pull(file,session,current){const value=await store.read(file.id,current);if(session!==epoch)return;validate(value);if(changeRevision!==pull.revision||editing()&&!dialog.open){offer([file],'Drive側が更新されました。編集中の内容を確認して選んでください。');return}await install(value);if(session!==epoch)return;base=file.id;dirty=false;await remember(await fingerprint(payload()));say('保存済み');}
  async function run(action='auto'){
-  if(!store||busy)return;if((reloadRequired||!choice.hidden)&&action==='auto')return;if(drag){schedule();return;}if(!userPresetLibrary.syncReady()){schedule();return;}const session=epoch;let revision=changeRevision;busy=true;paint();
+  if(!store||busy)return;if((reloadRequired||!choice.hidden)&&action==='auto')return;if(drag||boardSaveSuspended||window.Bolxiv.motion?.syncBusy){schedule(action);return;}if(!userPresetLibrary.syncReady()){schedule();return;}const session=epoch;let revision=changeRevision;busy=true;paint();
   try{
-   flushScheduledBoardSave();await window.boardStorage.flush();if(window.BolxivSaveStatus.get('content')==='未保存'||window.BolxivSaveStatus.get('presets')==='未保存')throw Error('端末内の保存を確認してください');
-   const current=payload();revision=changeRevision;const hash=await fingerprint(current);if(action==='auto'&&hash===baseline){dirty=false;say('保存済み');return}const files=await store.list();if(session!==epoch)return;const tips=store.tips(files);
+   await settleLocal();
+   if(drag||boardSaveSuspended||window.Bolxiv.motion.syncBusy){schedule(action);return}
+   const current=payload();revision=changeRevision;const hash=await fingerprint(current);if(meta?.account===account&&!meta.payloadVersion&&!hasSequence(current)&&await fingerprint(legacyPayload(current))===meta.hash){meta={...meta,hash,payloadVersion:6};baseline=hash}if(action==='auto'&&hash===baseline){dirty=false;say('保存済み');return}const files=await store.list();if(session!==epoch)return;const tips=store.tips(files);
    if(action==='remote'){
     const id=versions.value,file=tips.find(f=>f.id===id);if(!file)throw Error('Driveが更新されました。再試行してください');
     const remote=await store.read(id,current);if(session!==epoch)return;validate(remote);
@@ -225,7 +237,7 @@
    const tip=tips[0]||null,known=meta?.account===account;
    if(action!=='local'&&!base){
     if(!tip){if(!known&&!empty(current)){offer([],'Driveに保存データがありません。この端末の全コンテンツ・フィールド・プリセットを、このアカウントへ保存しますか？');return}}
-    else if(known&&meta.base===tip.id){base=tip.id;baseline=meta.hash;if(hash===meta.hash){dirty=false;say('保存済み');return}}
+    else if(known&&meta.base===tip.id){base=tip.id;baseline=meta.hash;if(hash===meta.hash){dirty=false;await remember(hash);say('保存済み');return}}
     else if(action==='startup'&&((known&&hash===meta.hash)||empty(current))){pull.revision=revision;await pull(tip,session,current);return}
     else{offer(tips,'この端末とDriveの両方にデータがあります。引き継ぐ内容を選んでください。');return}
    }
@@ -241,14 +253,14 @@
    try{await store.prune(after)}catch{say('保存済み（過去データの整理は次回行います）')}
   }catch(error){if(session===epoch)fail(error,action)}finally{busy=false;paint();unlockRead()}
  }
- function schedule(){clearTimeout(timer);if(!store||reloadRequired||!choice.hidden)return;say('保存待ち');timer=setTimeout(()=>run(),Math.max(1500,5000-(Date.now()-lastUpload)))}
+ function schedule(action='auto'){clearTimeout(timer);if(!store||reloadRequired||!choice.hidden)return;say('保存待ち');timer=setTimeout(()=>run(action),Math.max(1500,5000-(Date.now()-lastUpload)))}
  function changed(event){
-  if(applying||window.boardStorageStarting)return;
+  if(applying||window.boardStorageStarting||boardSaveSuspended)return;
   // Only semantic edits. Navigation-only persistence and status repaints don't upload.
-  const source=event.detail?.source,state=window.BolxivSaveStatus.get(source);if(!['content','presets'].includes(source)||!['未保存の変更あり','保存中…'].includes(state))return;
+  const source=event.detail?.source,state=window.BolxivSaveStatus.get(source);if(event.type!=='sequence-data-changed'&&(!['content','presets'].includes(source)||!['未保存の変更あり','保存中…'].includes(state)))return;
   changeRevision++;dirty=true;if(store)schedule();
  }
- document.addEventListener('bolxiv-save-status',changed);
+ document.addEventListener('bolxiv-save-status',changed);document.addEventListener('sequence-data-changed',changed);
  function disconnect(update=true,{forget=true,reason='signed-out'}={}){if(forget){resumePending=false;forgetAuth(reason)}epoch++;clearTimeout(timer);clearTimeout(expires);store?.stop();store=null;connectionExpiresAt=0;client=null;base=null;account='';choice.hidden=true;reloadRequired=false;if(update)say(dirty?'ログアウト。Drive未反映の変更があります':'未接続');paint()}
  async function loadSdk(){
   if(window.google?.accounts?.oauth2)return;
@@ -302,6 +314,7 @@
  // Local clear must not propagate an empty workspace to Drive or silently relink it on reload.
  const clearButton=document.getElementById('clearUserDataYes');clearButton?.addEventListener('click',()=>{disconnect();localRecord('state',null,true).catch(()=>{});localRecord('backup',null,true).catch(()=>{})},true);
  say(allowed&&authHistory()==='reauth'?'再ログインが必要。Googleアカウントでログインしてください':'未接続');paint();
- if(allowed){const wait=()=>{if(window.Bolxiv?.ready&&!window.boardStorageStarting)restoreConnection({readAtConnect:true});else if(!document.getElementById('startupError'))setTimeout(wait,50)};setTimeout(wait,0)}
- window.Bolxiv.driveSync={open:()=>trigger.click(),get connected(){return !!store},get pending(){return dirty&&!!store},get busy(){return busy}};
+ let finishStartup;const startupReady=new Promise(resolve=>{finishStartup=resolve});
+ if(allowed){const wait=()=>{if(window.Bolxiv?.ready&&!window.boardStorageStarting)restoreConnection({readAtConnect:true}).finally(finishStartup);else if(!document.getElementById('startupError'))setTimeout(wait,50);else finishStartup()};setTimeout(wait,0)}else finishStartup();
+ window.Bolxiv.driveSync={startupReady,open:()=>trigger.click(),get connected(){return !!store},get pending(){return dirty&&!!store},get busy(){return busy}};
 })();
