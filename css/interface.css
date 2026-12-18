@@ -879,6 +879,9 @@
 #tutorialIntro::backdrop{background:#15243b66}
 #tutorialIntro h2{margin:0 0 12px;font-size:18px}
 #tutorialIntro p{font-size:14px;line-height:1.7;margin:10px 0}
+#tutorialIntro :is(select,option){background:#f8fafc;color:#17212c;-webkit-text-fill-color:#17212c;color-scheme:light}
+#tutorialIntro select{box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:5px 8px;border:1px solid #d5dce6;border-radius:6px;font:inherit;font-size:14px}
+#tutorialIntro select:focus-visible{outline:2px solid var(--blue,#4769b3);outline-offset:-1px}
 .tutorial-intro-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 #pcTutorial[hidden],#tutorialHighlight[hidden]{display:none!important}
 #pcTutorial{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:360px;max-width:calc(100vw - 32px);z-index:10070;box-sizing:border-box;padding:14px 16px;border:1px solid #c1cee3;border-radius:12px;background:#fff;color:#17212c;box-shadow:0 6px 24px #142c4933}
@@ -888,7 +891,7 @@
 #tutorialStatus{font-size:12px;line-height:1.5;color:#60718c;min-height:18px;margin:8px 0}
 .tutorial-footer{display:flex;align-items:center;justify-content:space-between;gap:8px}#tutorialExit[hidden]{display:none!important}#tutorialNext{margin-left:auto}
 #pcTutorial button,#tutorialIntro button{border:1px solid #ccd5e2;border-radius:6px;min-height:32px;padding:5px 10px;background:#eef2f7;color:#33445f;font:inherit;font-size:14px;cursor:pointer}
-#pcTutorial .tutorial-primary,#tutorialIntro .tutorial-primary{background:#293c66;color:#fff;border-color:#293c66}
+#pcTutorial .tutorial-primary,#tutorialIntro .tutorial-primary,.tool-introduction .intro-primary{background:#293c66;color:#fff;border-color:#293c66}
 #pcTutorial button:disabled{opacity:.4;}
 #tutorialHighlight{position:fixed;z-index:10065;pointer-events:none;border:3px solid #d99116;border-radius:7px;box-shadow:0 0 0 3px #fff9;box-sizing:border-box}
 @media(max-width:850px){
@@ -2958,7 +2961,7 @@ body.workspace-background-active .obj.segment-connection-candidate{outline-color
  .motion-object-icon{width:16px;height:16px;flex:0 0 16px;object-fit:contain}
  .motion-preview .motion-object{pointer-events:auto!important;cursor:move;touch-action:none;user-select:none}
  .motion-preview .motion-object-fixed{cursor:default}
- .motion-preview .motion-object-selected{outline:2px solid var(--workspace-content-ink,#4769b3)!important;outline-offset:3px}
+ .motion-preview .motion-object-selected{outline:2px solid #42b8ff!important;outline-offset:3px}
  #motionWorkspace.motion-playing .motion-object-selected{outline:none!important}
  .motion-playhead{position:absolute;left:var(--motion-time-progress,0%);top:0;bottom:0;width:14px;transform:translateX(-50%);cursor:ew-resize;z-index:4;touch-action:none}
  .motion-playhead::before{content:'';position:absolute;bottom:0;left:1px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid var(--motion-cursor-color,var(--workspace-content-ink,#4769b3))}
@@ -3180,3 +3183,26 @@ body:not(.workspace-background-active) #motionWorkspace .motion-phase-span:not(.
 
 #sequenceGroupModeMenu>[role="menuitemradio"]::before{content:' ';display:inline-block;width:14px;margin-right:6px;text-align:center}
 #sequenceGroupModeMenu>[role="menuitemradio"][aria-checked="true"]::before{content:'✓'}
+
+/* Introduction reuses the existing help dialog shell; only its contents differ. */
+.tool-introduction{width:min(760px,calc(100vw - 32px));height:min(700px,calc(100dvh - 32px));max-height:calc(100dvh - 32px)}
+.tool-introduction>.operation-guide-body{flex:1;min-height:0;padding:12px 20px 16px;background:#fff}
+#toolIntroductionTitle:focus{outline:none}
+.tool-introduction .intro-progress{margin:0 0 8px;color:#33445f;font-weight:700}
+.tool-introduction .intro-art{margin:0;line-height:0;overflow:hidden}
+.tool-introduction .intro-art :is(img,svg){display:block;width:100%;height:auto;max-height:min(300px,40dvh);object-fit:contain}
+.tool-introduction .intro-description{color:#25395f;margin:12px 0 6px}
+.tool-introduction .intro-device-note{font-size:12px;margin-bottom:0}
+.intro-footer{flex:none;padding:12px 20px 16px;border-top:1px solid #ddd;background:#fff;color:#33445f;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.intro-skip{display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer}
+.intro-actions{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,64px);gap:8px;width:300px;max-width:100%}.intro-actions>.btn{box-sizing:border-box;width:100%;min-width:0;height:34px;white-space:nowrap}
+.intro-setting-error{flex-basis:100%;margin:0;font-size:12px;color:#a33b32}
+@media(max-width:850px){.tool-introduction{width:calc(100vw - 24px);height:min(620px,calc(100dvh - 24px));max-height:calc(100dvh - 24px)}.tool-introduction>.operation-guide-body{padding:12px 14px!important}.intro-footer{padding:12px 14px}.intro-actions{margin-left:auto}.intro-skip{flex-basis:100%}.tool-introduction .intro-art :is(img,svg){max-height:min(200px,36dvh)}}
+
+.intro-overview{max-width:640px;margin:8px auto;padding:12px;line-height:1.7;text-align:left;color:#25395f}
+.tool-introduction .intro-overview h3{margin:0 0 20px;font-size:24px;line-height:1.5;color:#082f5c}
+.tool-introduction .intro-overview p{margin:12px 0;color:#25395f}
+.intro-overview-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;list-style:none;padding:0;margin:24px 0 0}
+.intro-overview-flow>li{position:relative;padding:10px 5px;border:1px solid #c9d9e7;border-radius:6px;background:#eaf4fb;text-align:center;font-size:12px;font-weight:700}
+.intro-overview-flow>li+li::before{content:"→";position:absolute;right:100%;width:12px;text-align:center}
+@media(max-width:850px){.intro-overview{margin:0;padding:0}.tool-introduction .intro-overview h3{font-size:20px;margin-bottom:16px}.intro-overview-flow{gap:10px;margin-top:16px}.intro-overview-flow>li{padding:8px 3px;font-size:11px}.intro-overview-flow>li+li::before{width:10px}}

@@ -361,9 +361,9 @@ function redo(){if(window.Bolxiv?.motion?.active){window.Bolxiv.motion.history(t
 // contents: shared function declarations; initialized by bolxiv.js in the documented order.
 // List history keeps board references, not copies of every canvas. Content edits
 // remain in their own history and survive removing/restoring a content item.
-function captureContentList(){return {boards:contentBoards.slice(),active:data,phaseMasters:window.Bolxiv?.phaseMasters?.records(),phaseMasterGroups:window.Bolxiv?.phaseMasters?.groupRecords()}}
+function captureContentList({includeSequence=false}={}){return {...(includeSequence?{sequenceState:window.Bolxiv.motion.captureSyncState(contentBoards)}:{}),boards:contentBoards.slice(),active:data,phaseMasters:window.Bolxiv?.phaseMasters?.records(),phaseMasterGroups:window.Bolxiv?.phaseMasters?.groupRecords()}}
 function recordContentListChange(label,before,rename=null){
- contentListHistory.push({label,before,after:captureContentList(),rename});
+ contentListHistory.push({label,before,after:captureContentList({includeSequence:!!before.sequenceState}),rename});
  if(contentListHistory.length>100)contentListHistory.shift();contentListFuture.length=0;contentSelectorCache=null;
 }
 function replaceContentHistoryBoard(previous,next){
@@ -380,10 +380,11 @@ function restoreContentList(redo=false){
  const source=redo?contentListFuture:contentListHistory,target=redo?contentListHistory:contentListFuture,entry=source.pop();if(!entry)return;
  flushScheduledBoardSave();storeContentHistory();contentBoards[activeContent]=data;
  const state=redo?entry.after:entry.before,active=data;
- contentBoards=state.boards.slice();if(state.phaseMasters&&entry.label.startsWith('JSON'))window.Bolxiv?.phaseMasters?.restoreRecords(state.phaseMasters,state.phaseMasterGroups);
+ contentBoards=state.boards.slice();if(state.phaseMasters&&(entry.label.startsWith('JSON')||entry.label==='Driveによる置換'))window.Bolxiv?.phaseMasters?.restoreRecords(state.phaseMasters,state.phaseMasterGroups);
  if(entry.rename)entry.rename.board.title=redo?entry.rename.after:entry.rename.before;
  activeContent=contentBoards.indexOf(active);if(activeContent<0)activeContent=Math.max(0,contentBoards.indexOf(state.active));
  data=contentBoards[activeContent];restoreContentHistory();selected=null;selectedIds=[];selectedPhaseIndexes=[];phaseSelectionOwner=data;
+ if(state.sequenceState)window.Bolxiv.motion.restoreSyncState(state.sequenceState,contentBoards);
  target.push(entry);contentSelectorCache=null;
  $('#contentOptions').hidden=false;$('#contentSelect').setAttribute('aria-expanded','true');
  renderAndSave();notify('コンテンツ一覧：'+entry.label+'を'+(redo?'やり直しました':'元に戻しました'));
@@ -539,8 +540,8 @@ function exportPickerOptions(filename,mime,description){return {suggestedName:fi
 
 async function saveExportBlob(blob,filename,mime,description,handlePromise){let handle=null;if(handlePromise){try{handle=await handlePromise}catch(error){if(error?.name==='AbortError')return false;throw error}}else if(window.showSaveFilePicker){try{handle=await window.showSaveFilePicker(exportPickerOptions(filename,mime,description))}catch(error){if(error?.name==='AbortError')return false;throw error}}if(handle){let writable=await handle.createWritable();try{await writable.write(new Uint8Array(await blob.arrayBuffer()));await writable.close()}catch(error){try{await writable.abort()}catch{}throw error}}else{let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}notify(handle?(description||'ファイル')+'を保存しました':(description||'ファイル')+'のダウンロードを開始しました');return handle?'saved':'download'}
 
-function jsonExportPayload(boards,includeUnused=false,{includeSequence=true}={}){
- const motion=includeSequence&&window.Bolxiv?.motion;boards=boards.map(board=>{const {pageSequenceIds,sequencePlaylist,sequenceData,...content}=board;return motion?motion.exportJsonContent({...content,pageSequenceIds,sequencePlaylist}):content});
+function jsonExportPayload(boards,includeUnused=false,{includeSequence=true,forSync=false}={}){
+ const motion=includeSequence&&window.Bolxiv?.motion;boards=boards.map(board=>{const {pageSequenceIds,sequencePlaylist,sequenceData,...content}=board;return motion?motion[forSync?'exportSyncContent':'exportJsonContent']({...content,pageSequenceIds,sequencePlaylist}):content});
  if(window.Bolxiv?.phaseMasters){const payload=window.Bolxiv.phaseMasters.exportPayload(boards,includeUnused);if(motion)payload.version=6;return payload}
  const contents=boards.map(board=>{const {page,...content}=board;return content});
  return {version:4,imageLibrary:Object.fromEntries(boardImageLibrary.entries(boards)),contents};
@@ -608,7 +609,7 @@ function closeJsonExportMenu(restoreFocus=false){setMenuOpen(jsonExportMenu,fals
 
 function closeJsonImportMenu(restoreFocus=false){setMenuOpen(jsonImportMenu,false,{trigger:$('#importBtn'),restoreFocus:restoreFocus})}
 
-function parseImportedBoards(text,{includeSequence=true}={}){
+function parseImportedBoards(text,{includeSequence=true,preserveSequenceIds=false}={}){
  const value=JSON.parse(String(text).replace(/^\uFEFF/,''));
  if(!value||typeof value!=='object')throw new Error('コンテンツまたはフェーズのデータがありません');
  const source=Array.isArray(value.contents)?value.contents:[value];
@@ -628,17 +629,17 @@ function parseImportedBoards(text,{includeSequence=true}={}){
  },value.version>=4?(value.imageLibrary||{}):null));
  if(includeSequence&&boards.some(board=>board.sequenceData!==undefined)&&!window.Bolxiv?.motion)throw Error('シーケンスの読み込み機能を利用できません');
  for(const board of imported)delete board.sequenceData;
- if(includeSequence)window.Bolxiv?.motion?.prepareJsonImport(imported,boards);
+ if(includeSequence)window.Bolxiv?.motion?.prepareJsonImport(imported,boards,{preserveIds:preserveSequenceIds});
  return window.Bolxiv?.phaseMasters?window.Bolxiv.phaseMasters.prepareImport(imported,value):imported;
 }
 
 function applyImportedBoards(imported,mode,{preserveFieldIds=false}={}){if(window.Bolxiv?.phaseMasters?.active)window.Bolxiv.phaseMasters.leave();if(boardReadOnly)throw new Error("閲覧中はインポートできません");
- if(!preserveFieldIds)window.Bolxiv?.motion?.checkJsonImport(imported);
+ if(!preserveFieldIds||imported.sequencePreserveIds)window.Bolxiv?.motion?.checkJsonImport(imported);
  window.Bolxiv?.motion?.leave();
  flushScheduledBoardSave();storeContentHistory();contentBoards[activeContent]=data;
- const before=captureContentList();if(preserveFieldIds){const fields=imported.phaseMasterImport;if(!fields?.modern||mode!=='replace')throw Error('同期データのフィールド形式が不正です');window.Bolxiv.phaseMasters.restoreRecords(fields.records,fields.groups,true)}else window.Bolxiv?.phaseMasters?.acceptImport(imported,mode);if(mode==='append'){contentBoards=[...contentBoards,...imported]}
+ const before=captureContentList({includeSequence:preserveFieldIds});if(preserveFieldIds){const fields=imported.phaseMasterImport;if(!fields?.modern||mode!=='replace')throw Error('同期データのフィールド形式が不正です');window.Bolxiv.phaseMasters.restoreRecords(fields.records,fields.groups,true)}else window.Bolxiv?.phaseMasters?.acceptImport(imported,mode);if(mode==='append'){contentBoards=[...contentBoards,...imported]}
  else{contentBoards=imported;activeContent=0;data=contentBoards[0];restoreContentHistory()}
- if(!preserveFieldIds)window.Bolxiv?.motion?.acceptJsonImport(imported);
+ if(!preserveFieldIds||imported.sequencePreserveIds)window.Bolxiv?.motion?.acceptJsonImport(imported);
  selected=null;selectedIds=[];selectedPhaseIndexes=[];phaseSelectionOwner=data;
  recordContentListChange(preserveFieldIds?'Driveによる置換':mode==='append'?'JSONによる追加':'JSONによる置換',before);
  renderAllIconGrids();renderAndSave();flushScheduledBoardSave();

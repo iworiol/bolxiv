@@ -604,9 +604,14 @@ function createPhoneListPropertyBar(options){return createPanelView(options)}
  const desktop=matchMedia('(min-width:851px)');
  const menuButton=document.createElement('button');menuButton.type='button';menuButton.setAttribute('role','menuitem');menuButton.dataset.helpAction='tutorial';menuButton.textContent='チュートリアル';helpMenu.querySelector('[data-help-action="guide"]').after(menuButton);
  const intro=document.createElement('dialog');intro.id='tutorialIntro';intro.setAttribute('aria-labelledby','tutorialIntroTitle');
- intro.innerHTML='<h2 id="tutorialIntroTitle">小さな攻略図を作ってみよう</h2><p>配置・サイズ調整・移動・フェーズ複製・ノート・元に戻すを、約3分で試せます。</p><p>練習専用のコンテンツを追加します。終了すると練習データを削除し、練習を始める前の画面に戻ります。</p><div class="tutorial-intro-actions"><button type="button" id="tutorialCancel">キャンセル</button><button type="button" id="tutorialStart" class="tutorial-primary">練習を始める</button></div>';document.body.append(intro);
+ intro.innerHTML='<h2 id="tutorialIntroTitle">小さな攻略図を作ってみよう</h2><p>配置・サイズ調整・移動・フェーズ複製・ノート・元に戻すを、約3分で試せます。</p><p>チュートリアル専用のコンテンツを追加します。終了するとサンプルデータを削除し、開始前の画面に戻ります。</p><div class="tutorial-intro-actions"><button type="button" id="tutorialCancel">キャンセル</button><button type="button" id="tutorialStart" class="tutorial-primary">チュートリアルを始める</button></div>';document.body.append(intro);
+ const choice=document.createElement('div');choice.className='field';choice.innerHTML='<label for="tutorialKind">チュートリアル</label><select id="tutorialKind"><option value="basic">基本操作</option><option value="sequence">シーケンス</option></select><label for="tutorialLesson" hidden>操作する内容</label><select id="tutorialLesson" hidden><option value="move">移動</option><option value="display">表示切替</option></select>';intro.querySelector('.tutorial-intro-actions').before(choice);
+ const kindChoice=choice.querySelector('#tutorialKind'),lessonChoice=choice.querySelector('#tutorialLesson');
+ function updateIntro(){const sequence=kindChoice.value==='sequence';lessonChoice.hidden=lessonChoice.previousElementSibling.hidden=!sequence;document.getElementById('tutorialIntroTitle').textContent=sequence?'シーケンスを作ってみよう':'小さな攻略図を作ってみよう';intro.querySelector('p').textContent=sequence?(desktop.matches?'移動と表示切替の操作を、それぞれ約3分で体験できます。':'シーケンスのチュートリアルはPCで利用できます。PCで作成した動きはスマホで再生できます。'):'配置・サイズ調整・移動・フェーズ複製・ノート・元に戻すを、約3分で試せます。';document.getElementById('tutorialStart').disabled=sequence&&!desktop.matches}
+ kindChoice.onchange=updateIntro;
  const panel=document.createElement('section');panel.id='pcTutorial';panel.hidden=true;panel.setAttribute('role','region');panel.setAttribute('aria-label','PCチュートリアル');
  panel.innerHTML='<div class="tutorial-progress" id="tutorialProgress"></div><h2 id="tutorialTitle"></h2><p id="tutorialInstruction"></p><p id="tutorialStatus" role="status" aria-live="polite"></p><div class="tutorial-footer"><button type="button" id="tutorialExit">途中で終了</button><button type="button" id="tutorialNext" class="tutorial-primary">次へ</button></div>';document.body.append(panel);
+ const restart=document.createElement('button');restart.id='tutorialRestart';restart.textContent='やり直す';restart.hidden=true;panel.querySelector('.tutorial-footer').prepend(restart);const other=document.createElement('button');other.id='tutorialOther';other.hidden=true;panel.querySelector('.tutorial-footer').insertBefore(other,document.getElementById('tutorialNext'));
  const highlight=document.createElement('div');highlight.id='tutorialHighlight';highlight.hidden=true;highlight.setAttribute('aria-hidden','true');document.body.append(highlight);
  const get=id=>document.getElementById(id);let session=null,timer=null,starting=false;
  const practice=()=>session&&data.tutorialPracticeId===session.id;
@@ -628,6 +633,44 @@ function createPhoneListPropertyBar(options){return createPanelView(options)}
   {...steps[4],text:'コンテンツを開き、フェーズリスト見出しの切り替えボタンで「プロパティ」を表示し、下の「フェーズノート」に「ここで集合」など短いメモを入力してください。',target:phaseNoteTarget},
   {...steps[5],text:'キーボードを閉じ、コンテンツを開いたまま画面上部の「元に戻す」、続けて「やり直す」をタップしてください。ノートが元どおりになれば完了です。',target:()=>get(session.sawUndo?'redo':'undo')}
  ];
+ const lessonState=()=>window.Bolxiv.motion?.tutorialState(session?.actor);
+ const actorNode=()=>document.querySelector('.motion-preview [data-motion-object-id="'+session?.actor+'"]');
+ const actorRow=()=>document.querySelector('.motion-track-row[data-id="'+session?.actor+'"] .motion-track-label');
+ const moveClip=()=>lessonState()?.clips.find(clip=>clip.time===0);
+ const insideMoveClip=()=>{const state=lessonState(),clip=moveClip();return !!clip&&state.clips.length===1&&state.time>clip.time&&state.time<clip.end};
+ const moveTimeHint=()=>{const state=lessonState(),clip=moveClip();if(!state||!clip)return '最初のクリップがありません。「やり直す」で最初から始められます。';if(state.clips.length>1)return '別のクリップが作られています。「元に戻す」で追加した動きを取り消してから、最初のクリップ内の時刻を選んでください。';return insideMoveClip()?'':'プレイヘッドが対象のクリップ範囲外です。0秒より後、'+(clip.end/1000).toFixed(1)+'秒より前へ戻してください。'};
+ const moveTimeTarget=()=>{const clip=moveClip(),scale=document.querySelector('.motion-time-scale'),node=clip&&document.querySelector('.motion-row-clip[data-start-id="'+clip.id+'"]');if(!node||!scale)return scale;return {getBoundingClientRect(){const r=node.getBoundingClientRect(),s=scale.getBoundingClientRect();return {left:Math.max(r.left,s.left),top:s.top,width:Math.max(0,Math.min(r.right,s.right)-Math.max(r.left,s.left)),height:s.height}}}};
+ const displayKey=type=>{const state=lessonState(),clip=moveClip();return state?.clips.length===1&&clip?state.keys.find(key=>key.time>0&&key.time<clip.end&&key.time+(key.appearance?.duration||0)<=clip.end&&key.appearance?.type===type):null};
+ const displayTimeValid=type=>{if(!insideMoveClip())return false;const state=lessonState(),clip=moveClip(),show=displayKey('fade-in');return state.time+300<=clip.end&&(type!=='fade-out'||!!show&&state.time>=show.time+show.appearance.duration)};
+ const displayTimeHint=type=>{const hint=moveTimeHint();if(hint)return hint;if(lessonState().time+300>moveClip().end)return 'フェードの時間がクリップ内に収まるよう、もう少し前の時刻を選んでください。';if(type==='fade-out'&&!displayTimeValid(type))return 'フェードインが終わった後の時刻を選んでください。';return ''};
+ const played=()=>{const state=lessonState();if(state?.playing)session.sawPlayback=true;return !!state&&session.sawPlayback&&!state.playing&&state.time>=state.end-1&&state.end>0};
+ const rewindStep={title:'先頭へ戻る',text:'プレイコントロールの「先頭へ戻る」を押してください。プレイヘッドを0秒へ戻し、最初から動きを確認する準備をします。',requireRewind:true,target:()=>document.querySelector('[data-motion-rewind]'),enter:()=>{session.sawRewind=false},done:()=>session.sawRewind&&lessonState()?.time===0&&!lessonState()?.playing};
+ const playbackStep={title:'再生して確認する',text:'プレイコントロールの「再生」を押してください。最後まで再生すると次へ進めます。',target:()=>document.querySelector('[data-motion-play]'),enter:()=>{session.sawPlayback=false},done:played};
+ document.addEventListener('click',event=>{if(session?.kind==='sequence'&&activeSteps[session.step]?.requireRewind&&event.target.closest?.('[data-motion-rewind]'))session.sawRewind=true},true);
+ const sequenceSteps={move:[
+  {title:'シーケンスへ切り替える',text:'フェーズ見出しの「レイアウト」ボタンを押し、シーケンスへ切り替えてください。レイアウトの配置を残したまま、時間に沿った動きを編集できます。',target:()=>get('motionToggle'),done:()=>!!lessonState()},
+  {title:'クリップを追加する',text:'タイムラインの「Paladin（ナイト）」を選び、プレイヘッド右側の＋を押してください。動きを記録する1秒の区間が作られます。',target:()=>document.querySelector('.motion-row-add')||actorRow(),done:()=>!!lessonState()?.clips.length},
+  {title:'クリップを伸ばす',text:'クリップ右端をつかみ、3秒あたりまで伸ばしてください。右のクリッププロパティで終了時刻を変えても構いません。',target:()=>document.querySelector('.motion-row-clip'),done:()=>lessonState()?.clips.some(clip=>clip.time===0&&clip.end>=2000)},
+  {title:'0秒の開始位置を決める',text:'プレイヘッドを0秒に合わせ、キャンバスのナイトを少し動かしてください。開始位置を記録したキーフレーム（◆）が付きます。',target:actorNode,done:()=>lessonState()?.keys.some(key=>key.time===0&&Number.isFinite(key.x)&&Number.isFinite(key.y))},
+  {title:'クリップ内の時刻を選ぶ',text:'強調された秒数の範囲で、クリップの後半の時刻を選んでください。まだナイトは動かしません。0秒とクリップの終了時刻の間にプレイヘッドを置きます。',target:moveTimeTarget,hint:moveTimeHint,done:insideMoveClip},
+  {title:'到着位置を決める',text:'選んだ時刻のまま、キャンバスのナイトを別の場所へ動かしてください。同じクリップ内に到着位置の◆を作ると、開始位置から移動するようになります。',target:()=>insideMoveClip()?actorNode():moveTimeTarget(),hint:moveTimeHint,done:()=>{if(!insideMoveClip())return false;const state=lessonState(),clip=moveClip(),first=state.keys.find(key=>key.time===0);return first&&state.keys.some(key=>key.time>0&&key.time<clip.end&&Number.isFinite(key.x)&&(Math.abs(key.x-first.x)>.1||Math.abs(key.y-first.y)>.1))}},
+  rewindStep,playbackStep,
+  {title:'到着時刻を調整する',text:'到着位置の◆を左右へ少し動かしてください。クリップ内で動かすと、同じ距離を移動する速さが変わります。',target:()=>document.querySelector('.motion-keyframe[data-object-id="'+session.actor+'"][data-time="'+session.arrivalTime+'"]')||actorRow(),enter:()=>{session.arrivalTime=lessonState()?.keys.filter(key=>Number.isFinite(key.x)).at(-1)?.time},done:()=>{const last=lessonState()?.keys.filter(key=>Number.isFinite(key.x)).at(-1);return last&&last.time>0&&last.time!==session.arrivalTime}},
+  rewindStep,playbackStep
+ ],display:[
+  {title:'最初は非表示にする',text:'6秒のクリップを用意しました。0秒で「表示」を「非表示」にしてください。ここでは位置は動かしません。',target:()=>lessonState()?.time===0?document.querySelector('[data-motion-visible]'):document.querySelector('[data-motion-rewind]'),hint:()=>lessonState()?.clips.length>1?moveTimeHint():lessonState()?.time!==0?'「先頭へ戻る」で0秒に戻してから、非表示を設定してください。':'',done:()=>lessonState()?.clips.length===1&&lessonState().time===0&&lessonState().keys.some(key=>key.time===0&&key.visible===false)},
+  {title:'表示する時刻を選ぶ',text:'強調されたクリップ内の範囲で、2秒あたりへプレイヘッドを動かしてください。ここではまだ表示設定は変えません。',target:moveTimeTarget,hint:()=>displayTimeHint('fade-in'),done:()=>displayTimeValid('fade-in')},
+  {title:'フェードインで表示する',text:'選んだ時刻のまま、「表示」から「フェードイン」を選んでください。同じクリップ内で、非表示の状態から徐々に現れる設定を作ります。',target:()=>displayTimeValid('fade-in')?document.querySelector('[data-motion-visible]'):moveTimeTarget(),hint:()=>displayTimeHint('fade-in'),done:()=>displayTimeValid('fade-in')&&!!displayKey('fade-in')},
+  {title:'消す時刻を選ぶ',text:'同じクリップ内で、フェードインが終わった後の4秒あたりへプレイヘッドを動かしてください。ここではまだ表示設定は変えません。',target:moveTimeTarget,hint:()=>displayTimeHint('fade-out'),done:()=>displayTimeValid('fade-out')},
+  {title:'フェードアウトで消す',text:'選んだ時刻のまま、「表示」から「フェードアウト」を選んでください。徐々に消え、その後も非表示になります。',target:()=>displayTimeValid('fade-out')?document.querySelector('[data-motion-visible]'):moveTimeTarget(),hint:()=>displayTimeHint('fade-out'),done:()=>{const show=displayKey('fade-in'),hide=displayKey('fade-out');return displayTimeValid('fade-out')&&show&&hide&&hide.time>=show.time+show.appearance.duration}},
+  rewindStep,playbackStep
+ ]};
+ function resetSequenceLesson(){
+  const motion=window.Bolxiv.motion;motion.discardTutorial(data);session.step=0;session.sawPlayback=false;
+  const boss=createPlacementObject({type:'icon',name:'大ボス',src:''},50,35);boss.label='ボス';boss.locked=true;
+  const actor=createPlacementObject({type:'icon',name:'Paladin',src:iconPath('Paladin','01_TANK/Job')},32,65);actor.label='ナイト';session.actor=actor.id;
+  data.pages[0]=[boss,actor];data.page=0;selected=null;selectedIds=[];renderAndSave();motion.prepareTutorial(actor.id,session.lesson==='display');activeSteps=sequenceSteps[session.lesson];
+ }
  let activeSteps=steps;
  function animateHighlight(){
   if(!session)return;
@@ -636,50 +679,59 @@ function createPhoneListPropertyBar(options){return createPanelView(options)}
  function focusStep(){get('tutorialTitle').focus({preventScroll:true})}
  function showStep(){
   if(!session)return;const step=activeSteps[session.step];highlight.hidden=true;
+  restart.hidden=session.kind!=='sequence'||!step;other.hidden=session.kind!=='sequence'||!!step;if(!other.hidden)other.textContent=session.lesson==='move'?'表示切替へ進む':'移動へ進む';
   document.body.classList.toggle('tutorial-content-step',!desktop.matches&&(session.step===3||session.step===4||session.step===5));
   get('tutorialTitle').tabIndex=-1;
-  get('tutorialProgress').textContent=step?'ステップ '+(session.step+1)+' / '+activeSteps.length:'練習完了';
+  get('tutorialProgress').textContent=step?'ステップ '+(session.step+1)+' / '+activeSteps.length:'チュートリアル完了';
   get('tutorialTitle').textContent=step?step.title:'ひと通り操作できました';
-  get('tutorialInstruction').textContent=step?step.text:'編集データはブラウザー内に自動保存されます。大切な作戦はメニューの「エクスポート」からJSONでも保存してください。終了すると練習データを削除し、元の作戦へ戻ります。';
+  get('tutorialInstruction').textContent=step?step.text:session.kind==='sequence'?'操作をひと通り体験できました。もう一方のチュートリアルへ進むか、終了して元の画面へ戻れます。サンプルデータは保存されません。':'編集データはブラウザー内に自動保存されます。大切な作戦はメニューの「エクスポート」からJSONでも保存してください。終了するとサンプルデータを削除し、元の作戦へ戻ります。';
   get('tutorialNext').textContent=step?'次へ':'終了して元の作戦へ';get('tutorialNext').disabled=!!step;get('tutorialExit').hidden=!step;get('tutorialStatus').textContent='';
   if(step?.enter)step.enter();focusStep();tick();
  }
  function tick(){
   if(!session)return;const step=activeSteps[session.step];
-  if(!practice()){get('tutorialStatus').textContent='練習用コンテンツ以外を表示中です。終了すると元の作戦へ戻ります。';get('tutorialNext').disabled=true;highlight.hidden=true;return}
-  if(!step){get('tutorialStatus').textContent='ヘルプから何度でも練習できます。';return}
+  if(!practice()){get('tutorialStatus').textContent='チュートリアル専用のコンテンツ以外を表示中です。終了すると元の作戦へ戻ります。';get('tutorialNext').disabled=true;highlight.hidden=true;return}
+  if(!step){get('tutorialStatus').textContent='ヘルプから何度でもチュートリアルを開始できます。';return}
   const done=!!step.done();get('tutorialNext').disabled=!done;
-  const status=done?'できました。「次へ」で進めます。':'オレンジの枠が操作する場所の目印です。';if(get('tutorialStatus').textContent!==status)get('tutorialStatus').textContent=status;
+  const status=done?'できました。「次へ」で進めます。':step.hint?.()||'オレンジの枠が操作する場所の目印です。';if(get('tutorialStatus').textContent!==status)get('tutorialStatus').textContent=status;
   const target=step.target(),rect=target?.getBoundingClientRect();highlight.hidden=!rect||!rect.width||!rect.height;
   if(!highlight.hidden)Object.assign(highlight.style,{left:(rect.left-3)+'px',top:(rect.top-3)+'px',width:(rect.width+6)+'px',height:(rect.height+6)+'px'});
  }
  async function start(){
-  if(session||starting)return;
+  if(session||starting||kindChoice.value==='sequence'&&!desktop.matches)return;
   starting=true;
   try{flushScheduledBoardSave();await window.boardStorage.flush()}finally{starting=false}
+  const pm=window.Bolxiv.phaseMasters,fieldState=pm?.active?{id:pm.selectedId,groupId:pm.selectedGroupId}:null;
+  if(fieldState)pm.leave();
+  const sequenceState=window.Bolxiv.motion?.suspendForField();
   activeSteps=desktop.matches?steps:mobileSteps;panel.setAttribute('aria-label',desktop.matches?'PCチュートリアル':'スマホチュートリアル');intro.close();document.querySelector('.top').classList.remove('phone-menu-open');storeContentHistory();boardSaveSuspended=true;
   const id='tutorial-'+Date.now()+'-'+Math.random().toString(36).slice(2);
-  session={id,home:data,homeIndex:activeContent,selected,selectedIds:selectedIds.slice(),phases:selectedPhaseIndexes.slice(),wasReadOnly:boardReadOnly,pinned:document.querySelector('.left').classList.contains('pinned'),collapsed:document.querySelector('.layout').classList.contains('content-collapsed'),step:0};
+  session={id,kind:kindChoice.value,lesson:lessonChoice.value,fieldState,sequenceState,home:data,homeIndex:activeContent,selected,selectedIds:selectedIds.slice(),phases:selectedPhaseIndexes.slice(),wasReadOnly:boardReadOnly,pinned:document.querySelector('.left').classList.contains('pinned'),collapsed:document.querySelector('.layout').classList.contains('content-collapsed'),step:0};
   if(boardReadOnly)window.Bolxiv.setMode('edit');
   if(desktop.matches&&!session.pinned)get('leftRailToggle').click();
   if(desktop.matches&&session.collapsed)get('contentObjectPin').click();
   session.sections=['toggleBattlePages','toggleInspector'].map(id=>({id,open:get(id).getAttribute('aria-expanded')==='true'}));for(const section of session.sections)if(!section.open)get(section.id).click();
-  const board=parseImportedBoards(JSON.stringify({title:'練習用：はじめの攻略図',pages:[[]],pageNames:['フェーズ1'],pageNotes:['']}))[0];board.tutorialPracticeId=id;
+  const board=parseImportedBoards(JSON.stringify({title:'チュートリアル：はじめの攻略図',pages:[[]],pageNames:['フェーズ1'],pageNotes:['']}))[0];board.tutorialPracticeId=id;
   contentBoards[activeContent]=data;contentBoards.push(board);activeContent=contentBoards.length-1;data=board;restoreContentHistory();selected=null;selectedIds=[];selectedPhaseIndexes=[];phaseSelectionOwner=data;drag=null;selectPlacementTool('select');
-  renderAndSave();const aoeToggle=document.querySelector('.accordion-toggle[aria-controls="aoePanel"]');if(aoeToggle.getAttribute('aria-expanded')!=='true')aoeToggle.click();document.body.classList.add('tutorial-active');fitBoardDisplayZoom();panel.hidden=false;showStep();timer=requestAnimationFrame(animateHighlight);
+  renderAndSave();if(session.kind==='sequence')resetSequenceLesson();const aoeToggle=document.querySelector('.accordion-toggle[aria-controls="aoePanel"]');if(aoeToggle.getAttribute('aria-expanded')!=='true')aoeToggle.click();document.body.classList.add('tutorial-active');fitBoardDisplayZoom();panel.hidden=false;showStep();timer=requestAnimationFrame(animateHighlight);
  }
  function finish(){
-  if(!session)return;const previous=session;cancelAnimationFrame(timer);timer=null;session=null;panel.hidden=true;highlight.hidden=true;document.body.classList.remove('tutorial-active','tutorial-content-step');if(!desktop.matches){if(document.querySelector('.layout').classList.contains('phone-materials-open'))document.querySelector('.phone-content-icon').click();if(document.querySelector('.layout').classList.contains('phone-content-open'))document.querySelector('.phone-content-close').click()}
+  if(!session)return;const previous=session;if(previous.kind==='sequence')window.Bolxiv.motion?.discardTutorial(data);cancelAnimationFrame(timer);timer=null;session=null;panel.hidden=true;highlight.hidden=true;document.body.classList.remove('tutorial-active','tutorial-content-step');if(!desktop.matches){if(document.querySelector('.layout').classList.contains('phone-materials-open'))document.querySelector('.phone-content-icon').click();if(document.querySelector('.layout').classList.contains('phone-content-open'))document.querySelector('.phone-content-close').click()}
   cancelScheduledBoardSave();contentBoards[activeContent]=data;storeContentHistory();contentBoards=contentBoards.filter(board=>board.tutorialPracticeId!==previous.id);
   const at=contentBoards.indexOf(previous.home);activeContent=at>=0?at:Math.max(0,Math.min(previous.homeIndex,contentBoards.length-1));data=contentBoards[activeContent];restoreContentHistory();
   selected=previous.selected;selectedIds=previous.selectedIds.filter(id=>current().some(item=>item.id===id));selectedPhaseIndexes=previous.phases.filter(i=>i<data.pages.length);phaseSelectionOwner=data;drag=null;selectPlacementTool('select');
   const layout=document.querySelector('.layout');if(document.querySelector('.left').classList.contains('pinned')!==previous.pinned)get('leftRailToggle').click();if(layout.classList.contains('content-collapsed')!==previous.collapsed)get('contentObjectPin').click();if(boardReadOnly!==previous.wasReadOnly)window.Bolxiv.setMode(previous.wasReadOnly?'view':'edit');
   boardSaveSuspended=false;renderAndSave();flushScheduledBoardSave();get('operationGuideBtn').focus({preventScroll:true});
   for(const section of previous.sections)if((get(section.id).getAttribute('aria-expanded')==='true')!==section.open)get(section.id).click();
+  window.Bolxiv.motion?.resumeFromField(previous.sequenceState);
+  if(previous.fieldState){const pm=window.Bolxiv.phaseMasters;pm.enter();pm.select(previous.fieldState.id);if(previous.fieldState.groupId)pm.selectGroup(previous.fieldState.groupId)}
  }
- helpMenu.addEventListener('click',event=>{if(!event.target.closest('[data-help-action="tutorial"]'))return;event.preventDefault();event.stopImmediatePropagation();closeHelpMenu();if(!session)intro.showModal()},true);
+ window.Bolxiv.tutorial={async launch({kind='basic',lesson='move'}={}){if(session||starting)return;kindChoice.value=kind==='sequence'?'sequence':'basic';lessonChoice.value=lesson==='display'?'display':'move';updateIntro();if(kindChoice.value==='sequence'&&!desktop.matches){intro.showModal();return}await start()}};
+ helpMenu.addEventListener('click',event=>{if(!event.target.closest('[data-help-action="tutorial"]'))return;event.preventDefault();event.stopImmediatePropagation();closeHelpMenu();if(!session){updateIntro();intro.showModal()}},true);
+ restart.onclick=()=>{if(session?.kind==='sequence'){resetSequenceLesson();showStep()}};other.onclick=()=>{if(session?.kind==='sequence'){session.lesson=session.lesson==='move'?'display':'move';resetSequenceLesson();showStep()}};
  get('tutorialStart').onclick=start;get('tutorialCancel').onclick=()=>intro.close();get('tutorialExit').onclick=finish;
  get('tutorialNext').onclick=()=>{if(!session||get('tutorialNext').disabled)return;if(session.step>=activeSteps.length){finish();return}session.step++;showStep()};
+ const overview=document.getElementById('screenOverviewDialog');if(overview){const entry=document.createElement('button');entry.type='button';entry.className='btn';entry.textContent='シーケンスのチュートリアルを始める';entry.dataset.sequenceTutorial='';overview.querySelector('.operation-guide-body').append(entry);entry.onclick=()=>{overview.close();kindChoice.value='sequence';updateIntro();intro.showModal()}}
  desktop.addEventListener('change',()=>{if(intro.open)intro.close();finish()});
 })();
 

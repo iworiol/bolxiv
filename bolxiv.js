@@ -106,7 +106,7 @@ async function initializeBoardStorage(){
   window.boardInitialImages=initialImages;savedImageIds=new Set(initialImages.map(([id])=>id));
   if(stored!=null){const parsed=JSON.parse(stored);if(!Array.isArray(parsed.contents)&&!Array.isArray(parsed.pages))throw new Error('保存データの形式が不正です');window.boardInitialState=stored;lastSaved=stored}
  }catch(error){storageError=error;console.error('Board storage initialization failed',error)}
- try{await window.Bolxiv.startApplication()}catch(error){window.Bolxiv.showStartupError(error)}finally{window.boardStorageStarting=false;revealRestoredApp();if(storageError&&window.Bolxiv.ready)report(storageError)}
+ try{await window.Bolxiv.startApplication()}catch(error){window.Bolxiv.showStartupError(error)}finally{window.boardStorageStarting=false;revealRestoredApp();if(storageError&&window.Bolxiv.ready)report(storageError);if(window.Bolxiv.ready)window.Bolxiv.intro?.afterStartup()}
 }
 ;
 // BOARD OF LIGHT XIV: ordered startup. Each tool owns its data, UI and storage.
