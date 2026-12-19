@@ -48,20 +48,20 @@
   const structureKey=groupRecordKey(groupEditor.id),signature=JSON.stringify([spans.map(span=>span.id),[...members].map(([key,ref])=>[key,objectKind(ref.item),ref.item.sequenceExcluded===true]).sort(([a],[b])=>a.localeCompare(b))]);if(groupStructures.has(structureKey)&&groupStructures.get(structureKey)!==signature)groupHistories.delete(structureKey);groupStructures.set(structureKey,signature);
   const record=groupRecord(),units=[],byKind=new Map();
   const phaseCounts=new Map();for(const ref of members.values()){if(!sequenceTarget(ref.item))continue;let counts=phaseCounts.get(ref.span.id);if(!counts)phaseCounts.set(ref.span.id,counts=new Map());const kind=objectKind(ref.item),ordinal=counts.get(kind)||0;counts.set(kind,ordinal+1);let slots=byKind.get(kind);if(!slots)byKind.set(kind,slots=[]);let unit=slots[ordinal];if(!unit){unit={key:ref.key,refs:[]};slots[ordinal]=unit;units.push(unit)}unit.refs.push(ref)}
-  const typeGroups=new Map();for(const [kind,slots]of byKind)if(slots.length>=2&&canGroupObjectKind(slots[0].refs[0].item)){const compact=(record.typePlacement?.[kind]||'lower')==='lower',separate=compact?spans.map(span=>{const refs=slots.flatMap(unit=>unit.refs.filter(ref=>ref.span.id===span.id));return refs.length?{key:refs[0].key,refs,compact:true}:null}).filter(Boolean):slots.flatMap(unit=>unit.refs.map(ref=>({key:ref.key,refs:[ref]})));typeGroups.set(kind,separate);for(const unit of slots)units.splice(units.indexOf(unit),1);units.push(...separate)}
+  const typeGroups=new Map();for(const [kind,slots]of byKind)if(slots.length>=2&&canGroupObjectKind(slots[0].refs[0].item)){const compact=(record.typePlacement?.[kind]||'lower')==='lower',separate=compact?spans.map(span=>{const refs=slots.flatMap(unit=>unit.refs.filter(ref=>ref.span.id===span.id));return refs.length?{key:refs[0].key,refs,compact:true}:null}).filter(Boolean):slots.flatMap(unit=>unit.refs.map(ref=>({key:ref.key,refs:[ref]})));if(compact)typeGroups.set(kind,separate);for(const unit of slots)units.splice(units.indexOf(unit),1);units.push(...separate)}
   // Manual associations compose whole automatic rows, without modifying phase-local objects.
   for(const link of record.manualLinks||[]){
    if(!Array.isArray(link))continue;const keys=new Set(link),parts=units.filter(unit=>unit.refs.some(ref=>keys.has(ref.key)));
    const refs=parts.flatMap(unit=>unit.refs);
-   if(parts.length<2||!groupRowCapacity(refs)||parts.some(unit=>typeGroups.has(objectKind(unit.refs[0].item))))continue;
-   const merged={key:parts[0].key,refs:refs.sort((a,b)=>a.span.index-b.span.index||link.indexOf(a.key)-link.indexOf(b.key)),manualLink:link,labelGroups:parts.length===2?parts.slice().sort((a,b)=>Math.min(...a.refs.map(ref=>link.indexOf(ref.key)))-Math.min(...b.refs.map(ref=>link.indexOf(ref.key)))).map(part=>part.refs):null};
+   if(parts.length<2||parts.some(unit=>typeGroups.has(objectKind(unit.refs[0].item))))continue;
+   const merged={key:parts[0].key,refs:refs.sort((a,b)=>a.span.index-b.span.index||link.indexOf(a.key)-link.indexOf(b.key)),manualLink:link,labelGroups:parts.slice().sort((a,b)=>Math.min(...a.refs.map(ref=>link.indexOf(ref.key)))-Math.min(...b.refs.map(ref=>link.indexOf(ref.key)))).map(part=>part.refs)};
    for(const part of parts)units.splice(units.indexOf(part),1);units.push(merged);
   }
   const ordinal=new Map([...members.keys()].map((key,i)=>[key,i])),rank=new Map((record.order||[]).map((key,i)=>[key,i])),manual=record.orderMode==='manual',compare=(a,b)=>manual?(rank.get(a.key)??100000+(ordinal.get(a.key)||0))-(rank.get(b.key)??100000+(ordinal.get(b.key)||0)):(ordinal.get(a.key)||0)-(ordinal.get(b.key)||0),blocks=[],seen=new Set();
   for(const unit of units){const kind=objectKind(unit.refs[0].item),siblings=unit.manualLink?null:typeGroups.get(kind);unit.typeGroup=siblings?kind:null;unit.lower=siblings?(record.typePlacement?.[kind]||'lower')==='lower':record.rowPlacement?.[unit.key]?record.rowPlacement[unit.key]==='lower':Array.isArray(record.lowerRows)&&record.lowerRows.includes(unit.key);if(siblings){if(!seen.has(kind)){seen.add(kind);siblings.sort((a,b)=>a.refs[0].span.index-b.refs[0].span.index||compare(a,b));blocks.push(siblings)}}else blocks.push([unit])}
   blocks.sort((a,b)=>groupRowBucket(a[0])-groupRowBucket(b[0])||(manual?compare(a[0],b[0]):Math.max(...b.map(unit=>unit.refs.length))-Math.max(...a.map(unit=>unit.refs.length))||compare(a[0],b[0])));
   units.splice(0,units.length,...blocks.flat());for(const siblings of typeGroups.values())siblings.forEach((unit,index)=>{unit.groupHead=index===0});
-  for(const unit of units){const counts=new Map();for(const ref of unit.refs){ref.lane=counts.get(ref.span.id)||0;counts.set(ref.span.id,ref.lane+1)}for(const ref of unit.refs){ref.lanes=counts.get(ref.span.id);ref.compact=!!unit.compact}}
+  for(const unit of units){const counts=new Map();for(const ref of unit.refs){ref.lane=counts.get(ref.span.id)||0;counts.set(ref.span.id,ref.lane+1)}for(const ref of unit.refs){ref.lanes=counts.get(ref.span.id);ref.compact=!!unit.compact;if(unit.labelGroups?.length>2){ref.manualLane=unit.labelGroups.findIndex(group=>group.includes(ref));ref.manualLanes=unit.labelGroups.length}}}
   const previous=new Map((groupContext?.units||[]).map(unit=>[unit.key,unit]));for(const unit of units){const old=previous.get(unit.key);if(old){unit.track=old.track;unit.row=old.row;unit.toggle=old.toggle}}record.links=[];record.order=units.map(unit=>unit.key);const visibleUnits=units.map(unit=>({...unit,allRefs:unit.refs,refs:unit.refs.filter(ref=>sequenceTarget(ref.item))})).filter(unit=>unit.refs.length);groupContext={spans,members,typeGroups,units:visibleUnits,total:spans.reduce((sum,span)=>sum+span.length,0)};
  }
  function groupSnapshot(){const record=structuredClone(groupRecord());delete record.collapsedTypes;return {record,phases:groupContext.spans.map(span=>[span.id,encodeDraft(span.value)])}}
@@ -80,13 +80,12 @@
   groupPreviewCache.delete(id);groupPreviewCache.set(id,saved);objects.clear();for(const [key,node]of saved.objects)objects.set(key,node);preview=saved.node;view.connectionLookup=saved.lookup;view.connectedFollowers=saved.followers;view.connectedLines=saved.lines;view.castPreview=saved.cast;
   preview.classList.toggle('grid-hidden',!gridVisible);preview.style.setProperty('--grid-step',stage.style.getPropertyValue('--grid-step'));preview.style.transform='scale('+(view.previewScale||1)+')';view.preview.replaceChildren(preview);view.preview.inert=false;return true;
  }
- function groupRowCapacity(refs){const counts=new Map();for(const ref of refs){const count=(counts.get(ref.span.id)||0)+1;if(count>2)return false;counts.set(ref.span.id,count)}return true}
  function groupRefAt(unit,event,phaseId=data.pageSequenceIds[data.page]){
-  const refs=unit.refs.filter(ref=>ref.span.id===phaseId);if(refs.length<2)return refs[0];const bounds=unit.row.getBoundingClientRect();if(unit.compact)return refs[Math.max(0,Math.min(refs.length-1,Math.floor(((event?.clientY??bounds.top)-bounds.top)/15)))];return refs[event&&event.clientY>=bounds.top+bounds.height/2?1:0];
+  const refs=unit.refs.filter(ref=>ref.span.id===phaseId);if(refs.length<2)return refs[0];const bounds=unit.row.getBoundingClientRect();if(unit.labelGroups?.length>2){const slot=Math.max(0,Math.min(unit.labelGroups.length-1,Math.floor(((event?.clientY??bounds.top)-bounds.top)/15)));return unit.labelGroups[slot].find(ref=>ref.span.id===phaseId)}if(unit.compact)return refs[Math.max(0,Math.min(refs.length-1,Math.floor(((event?.clientY??bounds.top)-bounds.top)/15)))];return refs[event&&event.clientY>=bounds.top+bounds.height/2?1:0];
  }
  function paintGroupLane(node,ref,key=false){
-  const split=ref?.lanes===2||ref?.compact===true;node.classList.toggle('motion-half-lane',split);node.classList.toggle('motion-compact-secondary',!!ref?.compact&&ref.lane>0);node.dataset.objectId=ref?.item?.id||node.dataset.objectId||'';
-  node.style.top=ref?.compact?(key?(ref.lane*15+7.5)+'px':(ref.lane*15+1.5)+'px'):split?(key?(ref.lane?75:25)+'%':'calc('+(ref.lane?75:25)+'% - 6px)'):(key?'50%':'calc(50% - 12px)');
+  const stacked=ref?.manualLanes>2,split=stacked||ref?.lanes===2||ref?.compact===true;node.classList.toggle('motion-half-lane',split);node.classList.toggle('motion-compact-secondary',!!ref?.compact&&ref.lane>0);node.dataset.objectId=ref?.item?.id||node.dataset.objectId||'';
+  node.style.top=stacked?((ref.manualLane*15+(key?7.5:1.5))+'px'):ref?.compact?(key?(ref.lane*15+7.5)+'px':(ref.lane*15+1.5)+'px'):split?(key?(ref.lane?75:25)+'%':'calc('+(ref.lane?75:25)+'% - 6px)'):(key?'50%':'calc(50% - 12px)');
  }
  function registerGroupRow(unit,phaseId){
   if(!desktop.matches)return;
@@ -97,7 +96,7 @@
   if(!desktop.matches)return;
   if(!groupContext)return;const id=data.pageSequenceIds[data.page];for(const unit of groupContext.units){unit.row?.classList.toggle('motion-phase-absent',!unit.refs.some(ref=>ref.span.id===id));if(!unit.manualLink||!unit.row)continue;
    const present=unit.refs.filter(ref=>ref.span.id===id),fallback=unit.refs.filter(ref=>ref.span.index<data.page).at(-1)||unit.refs[0],refs=unit.labelGroups?unit.labelGroups.map(group=>group.find(ref=>ref.span.id===id)||group.filter(ref=>ref.span.index<data.page).at(-1)||group[0]):present.length?present:unit.refs.filter(ref=>ref.span.id===fallback.span.id),label=unit.row.querySelector('.motion-track-label'),signature=JSON.stringify(refs.map(ref=>[ref.key,ref.span.id!==id,ref.item.label,layerObjectIcon(ref.item)]));
-   if(label.dataset.memberSignature===signature)continue;label.dataset.memberSignature=signature;label.replaceChildren();label.classList.toggle('motion-paired-label',refs.length===2);
+   if(label.dataset.memberSignature===signature)continue;label.dataset.memberSignature=signature;label.replaceChildren();label.classList.toggle('motion-paired-label',refs.length>=2);
    for(const [slot,ref]of refs.entries()){const member=document.createElement('span');member.className='motion-row-member';member.classList.toggle('motion-member-absent',ref.span.id!==id);if(unit.labelGroups)member.dataset.labelSlot=String(slot);member.dataset.memberId=ref.item.id;member.title=ref.span.name+'：'+(ref.item.label||objectTitle(ref.item))+(ref.span.id!==id?'（このフェーズにはありません）':'');const icon=document.createElement('img');icon.className='motion-object-icon';icon.src=layerObjectIcon(ref.item);icon.alt='';icon.draggable=false;const name=document.createElement('span');name.textContent=ref.item.label||objectTitle(ref.item);member.append(icon,name);label.append(member)}
   }
  }
@@ -211,7 +210,7 @@
    sequenceMenuAction('sort-kind','種類で整列',sortGroupRows,{reason:unavailable})
   ]);
   appendSequenceMenuSection('merge',[
-   sequenceMenuAction('merge-rows','同じ行にまとめる…',()=>showGroupMergeMenu(event,unit),{reason:unavailable||(unit.lower||unit.typeGroup?'上側の個別行で使えます。':unit.manualLink?'すでに行をまとめています。':!candidates.length?'まとめられる行がありません。':''),close:false}),
+   sequenceMenuAction('merge-rows','同じ行にまとめる…',()=>showGroupMergeMenu(event,unit),{reason:unavailable||(unit.lower||unit.typeGroup?'上側の個別行で使えます。':!candidates.length?'まとめられる行がありません。':''),close:false}),
    sequenceMenuAction('separate-rows','行のまとめを解除',()=>separateGroupRow(unit),{reason:unavailable||(!unit.manualLink?'手動でまとめた行ではありません。':'')})
   ]);
  }
@@ -279,13 +278,13 @@
   label.oncontextmenu=event=>{event.preventDefault();event.stopPropagation();openGroupRowMenu(event,unit)};
  }
  function moveGroupRowsLower(unit,lower){
-  if(!groupContext||!canReorderRows())return;const phaseId=data.pageSequenceIds[data.page],ref=unit.refs.find(ref=>ref.span.id===phaseId),targets=ref&&selectedObjects.has(ref.item.id)?groupContext.units.filter(candidate=>candidate.refs.some(member=>member.span.id===phaseId&&selectedObjects.has(member.item.id))):[unit];groupHistory();const record=groupRecord();record.typePlacement??={};record.rowPlacement??={};for(const candidate of targets)if(candidate.typeGroup)record.typePlacement[candidate.typeGroup]=lower?'lower':'upper';else record.rowPlacement[candidate.key]=lower?'lower':'upper';saveGroupEdit();rebuildGroupView();
+  if(!groupContext||!canReorderRows())return;const phaseId=data.pageSequenceIds[data.page],ref=unit.refs.find(ref=>ref.span.id===phaseId),targets=ref&&selectedObjects.has(ref.item.id)?groupContext.units.filter(candidate=>candidate.refs.some(member=>member.span.id===phaseId&&selectedObjects.has(member.item.id))):[unit];groupHistory();const record=groupRecord();record.typePlacement??={};record.rowPlacement??={};for(const candidate of targets)if(candidate.typeGroup)record.typePlacement[candidate.typeGroup]=lower?'lower':'upper';else{const kind=objectKind(candidate.refs[0].item);if(lower&&record.typePlacement[kind]==='upper'&&canGroupObjectKind(candidate.refs[0].item))record.typePlacement[kind]='lower';else record.rowPlacement[candidate.key]=lower?'lower':'upper'}saveGroupEdit();rebuildGroupView();
  }
  function groupMergeCandidates(unit){
-  if(!unit||unit.lower||unit.typeGroup||unit.manualLink)return [];return groupContext.units.filter(other=>other!==unit&&!other.lower&&!other.typeGroup&&!other.manualLink&&groupRowCapacity([...unit.refs,...other.refs]));
+  if(!unit||unit.lower||unit.typeGroup)return [];return groupContext.units.filter(other=>other!==unit&&!other.lower&&!other.typeGroup);
  }
  function mergeGroupRows(unit,other){
-  if(!groupMergeCandidates(unit).includes(other))return;groupHistory();const record=groupRecord(),refs=[...unit.refs,...other.refs].map(ref=>ref.key),keys=new Set(refs);
+  if(!groupMergeCandidates(unit).includes(other))return;groupHistory();const record=groupRecord(),refs=[...new Set([...(unit.manualLink||unit.refs.map(ref=>ref.key)),...(other.manualLink||other.refs.map(ref=>ref.key))])],keys=new Set(refs);
   record.manualLinks=(record.manualLinks||[]).filter(link=>!link.some(key=>keys.has(key)));record.manualLinks.push(refs);saveGroupEdit();rebuildGroupView();
  }
  function separateGroupRow(unit){
@@ -320,7 +319,7 @@
   if(!desktop.matches)return;
   view.groupForeignCache?.clear();view.buildingTracks=true;appendTimelineRow(castRowId,'キャストバー');
   for(const kind of ['shared','single']){if(kind==='single')view.rows.append(createGroupRowResize());const section=document.createElement('div');section.className='motion-row-section';section.dataset.rowSection=kind;section.setAttribute('role','region');section.setAttribute('aria-label',kind==='shared'?'上側のオブジェクト':'下側のオブジェクト');view.rows.append(section)}
-  for(const unit of groupContext.units){const kind=groupRowBucket(unit)===0?'shared':'single';const ref=unit.refs.find(ref=>ref.span.id===data.pageSequenceIds[data.page]),id=ref?.item.id||'@group-row:'+unit.key,first=unit.refs[0];appendTimelineRow(id,first.item.label||objectTitle(first.item),first.item);const row=rows.get(id);unit.track=row.track;unit.row=row.track.closest('.motion-track-row');unit.row.classList.toggle('motion-compact-type',!!unit.compact);view.rows.querySelector('[data-row-section='+kind+']').append(unit.row);unit.row.dataset.groupMembers=JSON.stringify(unit.refs.map(ref=>[ref.span.id,ref.item.id]));bindGroupRow(unit.row.querySelector('.motion-track-label'),unit);decorateGroupTypeRow(unit);
+  for(const unit of groupContext.units){const kind=groupRowBucket(unit)===0?'shared':'single';const ref=unit.refs.find(ref=>ref.span.id===data.pageSequenceIds[data.page]),id=ref?.item.id||'@group-row:'+unit.key,first=unit.refs[0];appendTimelineRow(id,first.item.label||objectTitle(first.item),first.item);const row=rows.get(id);unit.track=row.track;unit.row=row.track.closest('.motion-track-row');unit.row.classList.toggle('motion-compact-type',!!unit.compact);if(unit.labelGroups?.length>2){unit.row.classList.add('motion-manual-stacked');unit.row.style.height=unit.labelGroups.length*15+'px'}view.rows.querySelector('[data-row-section='+kind+']').append(unit.row);unit.row.dataset.groupMembers=JSON.stringify(unit.refs.map(ref=>[ref.span.id,ref.item.id]));bindGroupRow(unit.row.querySelector('.motion-track-label'),unit);decorateGroupTypeRow(unit);
    row.track.onpointerdown=event=>{if(event.target.closest('button'))return;if(unit.row.classList.contains('motion-type-empty')){chooseTime(event,view.scale);return}const time=Math.max(0,Math.min(groupContext.total,(event.clientX-row.track.getBoundingClientRect().left)/pixelsPerSecond*1000)),span=groupContext.spans.find(span=>time>=span.offset&&time<span.offset+span.length)||groupContext.spans.at(-1);if(!span)return;const member=groupRefAt(unit,event,span.id);activateGroupPhase(span.id,time-span.offset);if(member)selectObject(member.item.id);chooseTime(event,view.scale)};
    registerGroupRow(unit,data.pageSequenceIds[data.page]);
   }
@@ -783,10 +782,10 @@
  }
  function updateClipSelection(){
   const signature=[...selectedClips].join('|');if(view.clipSelectionNodes!==view.startButtons||view.clipSelectionSignature!==signature){view.clipSelectionNodes=view.startButtons;view.clipSelectionSignature=signature;for(const [id,node]of view?.startButtons||[]){node.classList.toggle('motion-clip-selected',selectedClips.has(id));if(node.getAttribute('aria-pressed')!==String(selectedClips.has(id)))node.setAttribute('aria-pressed',String(selectedClips.has(id)))}}
-  if(!view?.bandAddActions)return;const row=!unsupported&&rows.get(picked),unit=row?.ref&&(row.ref.lanes===2||row.ref.compact)?groupContext?.units.find(unit=>unit.refs.some(ref=>ref.span.index===data.page&&ref.item.id===picked)):null,refs=unit?.refs.filter(ref=>ref.span.index===data.page).sort((a,b)=>a.lane-b.lane),targets=(row?.ref?.compact&&unit?.row.classList.contains('motion-compact-collapsed')?refs?.slice(0,1):refs)?.map(ref=>ref.item.id)|| (row?[picked]:[]);
-  while(view.bandAddActions.length<targets.length)createClipAddButton(view.bandAddActions.length);view.addSlot.classList.toggle('motion-paired-add',targets.length===2);view.addSlot.classList.toggle('motion-compact-add',!!row?.ref?.compact);view.addSlot.style.top=row?.ref?.compact?(targets.length*15/2)+'px':'50%';
+  if(!view?.bandAddActions)return;const row=!unsupported&&rows.get(picked),unit=row?.ref&&(row.ref.lanes>=2||row.ref.manualLanes>2||row.ref.compact)?groupContext?.units.find(unit=>unit.refs.some(ref=>ref.span.index===data.page&&ref.item.id===picked)):null,refs=unit?.refs.filter(ref=>ref.span.index===data.page).sort((a,b)=>a.lane-b.lane),targets=(row?.ref?.compact&&unit?.row.classList.contains('motion-compact-collapsed')?refs?.slice(0,1):refs)?.map(ref=>ref.item.id)|| (row?[picked]:[]);
+  while(view.bandAddActions.length<targets.length)createClipAddButton(view.bandAddActions.length);view.addSlot.classList.toggle('motion-paired-add',targets.length>=2);view.addSlot.classList.toggle('motion-stacked-add',row?.ref?.manualLanes>2);view.addSlot.classList.toggle('motion-compact-add',!!row?.ref?.compact);view.addSlot.style.top=row?.ref?.compact?(targets.length*15/2)+'px':'50%';
   const time=Math.round(draft.time/stepMs)*stepMs,limit=time+1000>durationMs,occupied=new Set(targets.length?draft.starts.filter(clip=>time<clip.end&&time+1000>clip.time).map(clip=>clip.objectId):[]),selectedCount=selectedObjects.size,selectedOverlap=[...selectedObjects].some(id=>occupied.has(id));
-  for(let i=0;i<view.bandAddActions.length;i++){const add=view.bandAddActions[i],id=targets[i];setControlFlag(add,'hidden',!id);if(add.dataset.objectId!==(id||''))add.dataset.objectId=id||'';if(!id)continue;
+  for(let i=0;i<view.bandAddActions.length;i++){const add=view.bandAddActions[i],id=targets[i];add.style.top=row?.ref?.manualLanes>2?((refs?.find(ref=>ref.item.id===id)?.manualLane||0)*15)+'px':'';setControlFlag(add,'hidden',!id);if(add.dataset.objectId!==(id||''))add.dataset.objectId=id||'';if(!id)continue;
    const multiple=!row?.ref?.compact&&selectedObjects.has(id)&&selectedCount>1,overlap=multiple?selectedOverlap:occupied.has(id);setControlFlag(add,'disabled',!!playback||!!pointerDrag||!!timeDrag||overlap||limit);
    const name=rows.get(id).label,label=multiple?'選択した'+selectedCount+'個にクリップを追加':targets.length>1?name+'に現在時刻のクリップを追加':'現在時刻にクリップを追加';if(add.getAttribute('aria-label')!==label)add.setAttribute('aria-label',label);const title=(multiple?'選択した'+selectedCount+'個：':targets.length>1?name+'：':'')+(overlap?'既存のクリップと重なるため追加できません。':limit?'1秒のクリップが5分以内に収まりません。':'現在時刻に1秒のクリップを追加');if(add.title!==title)add.title=title;
   }
@@ -1886,9 +1885,12 @@
   view.preview.replaceChildren();preview=null;owner=page=null;picked=null;selectedBand=null;draft=null;activeKey=null;pickedItem=null;rows.clear();objects.clear();groupContext=null;groupPreviewCache.clear();if(groupLayoutDirty){groupLayoutDirty=false;render()}updateHistoryButtons();window.Bolxiv.editorMode?.remember('layout');
  }
  function revealObjectClip(id){
-  if(unsupported||playback||pointerDrag||timeDrag)return;const clips=draft.starts.filter(clip=>clip.objectId===id),clip=clips.find(clip=>inBand(clip,draft.time))||clips.find(clip=>clip.id===recordingBand)||clips[0],width=view.playbackViewportWidth;if(!clip||!width)return;
-  const start=(groupOffset()+clip.time)/1000*pixelsPerSecond,end=(groupOffset()+clip.end)/1000*pixelsPerSecond,left=view.horizontal.scrollLeft;if(end>left&&start<left+width)return;
-  syncTimelineScroll(start-12);
+  if(unsupported||playback||pointerDrag||timeDrag)return;const clips=draft.starts.filter(clip=>clip.objectId===id),width=view.playbackViewportWidth;if(!clips.length||!width)return;
+  const left=view.horizontal.scrollLeft,right=left+width,offset=groupOffset(),start=clip=>(offset+clip.time)/1000*pixelsPerSecond,end=clip=>(offset+clip.end)/1000*pixelsPerSecond;
+  // Selecting a row must not jump away from one of its already visible clips.
+  if(clips.some(clip=>end(clip)>left&&start(clip)<right))return;
+  const distance=clip=>Math.max(left-end(clip),start(clip)-right,0),clip=clips.reduce((nearest,clip)=>distance(clip)<distance(nearest)?clip:nearest);
+  syncTimelineScroll(start(clip)-12);
  }
  // Range selection follows visible list entries, not the insertion order of rows Map.
  function objectSelectionEntries(){

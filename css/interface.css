@@ -3206,3 +3206,14 @@ body:not(.workspace-background-active) #motionWorkspace .motion-phase-span:not(.
 .intro-overview-flow>li{position:relative;padding:10px 5px;border:1px solid #c9d9e7;border-radius:6px;background:#eaf4fb;text-align:center;font-size:12px;font-weight:700}
 .intro-overview-flow>li+li::before{content:"→";position:absolute;right:100%;width:12px;text-align:center}
 @media(max-width:850px){.intro-overview{margin:0;padding:0}.tool-introduction .intro-overview h3{font-size:20px;margin-bottom:16px}.intro-overview-flow{gap:10px;margin-top:16px}.intro-overview-flow>li{padding:8px 3px;font-size:11px}.intro-overview-flow>li+li::before{width:10px}}
+
+/* Hidden layout objects are shown only while selected; never part of output. */
+.obj.layout-object-ghost{opacity:.35!important}
+.controlbox.layout-ghost-control,.controlbox.layout-ghost-control :is(.stack-control-frame,.targetcircle-control-frame,.aoe-control-frame){border-style:dashed}
+@media print{.obj.layout-object-ghost{display:none!important}}
+
+/* Manual associations may contain any number of 15px object stages. */
+#motionWorkspace .motion-manual-stacked>.motion-track-label.motion-paired-label{height:100%;max-height:none;justify-content:start;margin-block:0;border-block-width:0}
+#motionWorkspace .motion-manual-stacked .motion-row-member{height:15px;min-height:15px}
+#motionWorkspace .motion-row-add-slot.motion-stacked-add{top:0!important;transform:none}
+#motionWorkspace .motion-stacked-add>.motion-row-add{position:absolute;left:0;height:14px;min-height:14px}
