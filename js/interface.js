@@ -1323,7 +1323,7 @@ const userPresetLibrary=(()=>{
   const value=JSON.parse(text,(key,value)=>{if(['__proto__','prototype','constructor'].includes(key))throw new Error('使用できない項目が含まれています');return value});
   if(value?.contents)throw new Error('コンテンツ用のJSONです。コンテンツの読み込みを選んでください');
   if(!value||value.format!==presetFileFormat||value.version!==1||!Array.isArray(value.presets))throw new Error('対応するユーザープリセットのJSONではありません');
-  const types=new Set(['circle','donut','aoe','line','segment','text','marker','gaze','stack','linestack','targetcircle','knockback','lineknockback','icon']);
+  const types=new Set(['circle','donut','aoe','line','segment','text','marker','gaze','stack','linestack','targetcircle','knockback','lineknockback','icon','buff','debuff']);
   return value.presets.map((preset,index)=>{
    if(!preset||typeof preset.name!=='string'||!preset.name.trim()||preset.name.length>80||!Array.isArray(preset.items)||!preset.items.length)throw new Error((index+1)+'件目のプリセットの名称またはオブジェクトが不正です');
    const id=createObjectId(),name=preset.name.trim();
@@ -1388,7 +1388,7 @@ const userPresetLibrary=(()=>{
  const separator=createMenuSeparator('context-separator');sub.append(separator);
  const make=(id,label)=>{const b=createMenuAction({label});b.id=id;sub.append(b);return b},copyStyle=make('contextCopyAppearance','見た目をコピー'),pasteStyle=make('contextPasteAppearance','見た目を貼り付け');
  let clipboard=null;
- const fields=['color','strokeColor','opacity','width','height','gradient','fillType','innerSize','angle','fontSize','lineStyle','arrowEnds','arrowSize','brightness'];
+ const fields=['color','strokeColor','opacity','width','height','gradient','fillType','innerSize','angle','fontSize','lineStyle','arrowEnds','arrowSize','brightness','materialTint','materialColorInitialized'];
  const kind=o=>JSON.stringify([objectCategory(o),o.type,o.type==='icon'?objectTitle(o):o.type==='segment'?objectTitle(o):'']);
  const items=()=>{const ids=JSON.parse(menu.dataset.ids||'[]');return current().filter(o=>ids.includes(o.id))};
  const blocked=()=>boardReadOnly||phaseComparisonActive()||!!window.Bolxiv?.pngPreview?.active||!!window.Bolxiv?.fieldGuideEditor?.active;

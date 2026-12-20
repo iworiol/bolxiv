@@ -11,6 +11,51 @@ function fieldImageSource(board=data,index=board.page,tile){
 
 function objectImageSource(object){return object.imageId?boardImageLibrary.get(object.imageId):embeddedPngs[object.src]||object.src}
 
+// Material identities are shared by property capabilities and appearance.
+function isTargetMarkerObject(o){return o?.type==='icon'&&(String(o.src||'').includes('/target-marker/')||/^(攻撃[1-8]|バインド[1-3]|無視[12]|円|×|四角|三角)$/.test(o.iconName||''))}
+// Material appearance is shared by layout, sequence snapshots and output.
+function materialAppearanceSpec(o){
+ if(!o||o.svgPreset)return null;
+ if(o.type==='icon'){
+  if(isTargetMarkerObject(o))return {mode:'tint'};
+  if(o.iconName==='フレア'||isLockOnIcon(o))return {mode:'tint'};
+  if(o.iconName==='強攻撃')return {mode:'color',base:'#ee2028'};
+  if(o.iconName==='距離減衰')return {mode:'color',base:'#ffad32'};
+ }
+ if(['stack','linestack','knockback','lineknockback'].includes(o.type))return {mode:'color',base:'#ff6a00',existing:true};
+ if(o.type==='gaze')return {mode:'color',base:'#ed0755'};
+ return null;
+}
+function materialColorValue(o){const spec=materialAppearanceSpec(o);return /^#[0-9a-f]{6}$/i.test(o.color)&&(spec?.existing||o.materialColorInitialized===true)?o.color:spec?.base||'#000000'}
+function materialTintValue(o){const value=o.materialTint;return {color:/^#[0-9a-f]{6}$/i.test(value?.color)?value.color:'#000000',strength:Number.isFinite(value?.strength)?Math.max(0,Math.min(100,Math.round(value.strength))):0}}
+function recolorMaterialSvg(svg,color,reference){
+ if(color.toLowerCase()===reference.toLowerCase())return svg;
+ const rgb=hex=>{hex=hex.slice(1);if(hex.length===3)hex=hex.split('').map(c=>c+c).join('');return [0,2,4].map(i=>parseInt(hex.slice(i,i+2),16))},base=rgb(color),ref=rgb(reference),light=values=>(Math.max(...values)+Math.min(...values))/510,pivot=light(ref);
+ return svg.replace(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi,hex=>{const values=rgb(hex),max=Math.max(...values),min=Math.min(...values);if(max-min<18||min>=235)return hex;const level=light(values),factor=level<pivot?level/pivot:(level-pivot)/(1-pivot);return '#'+base.map(channel=>Math.round(level<pivot?channel*factor:channel+(255-channel)*factor).toString(16).padStart(2,'0')).join('')});
+}
+const materialImageAppearanceCache=new Map();
+function materialIconSource(o){
+ const source=objectImageSource(o),spec=materialAppearanceSpec(o);if(!spec)return source;
+ const tint=materialTintValue(o),color=materialColorValue(o);if(spec.mode==='tint'&&!tint.strength||spec.mode==='color'&&(!o.materialColorInitialized||color.toLowerCase()===spec.base))return source;
+ const key=JSON.stringify([source,spec.mode,spec.mode==='tint'?tint:color]);if(materialImageAppearanceCache.has(key))return materialImageAppearanceCache.get(key);
+ let svg;if(spec.mode==='color'){
+  if(!source?.startsWith('data:image/svg+xml'))return source;const comma=source.indexOf(',');svg=source.slice(0,comma).includes(';base64')?atob(source.slice(comma+1)):decodeURIComponent(source.slice(comma+1));svg=recolorMaterialSvg(svg,color,spec.base);
+ }else{
+  const amount=tint.strength/100,keep=1-amount,rgb=[1,3,5].map(i=>parseInt(tint.color.slice(i,i+2),16)/255*amount),matrix=[keep,0,0,0,rgb[0],0,keep,0,0,rgb[1],0,0,keep,0,rgb[2],0,0,0,1,0].join(' ');
+  // The same RGB interpolation as the field overlay, clipped to the original alpha.
+  svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="0 0 256 256"><defs><filter id="material-tint" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="'+matrix+'"/></filter></defs><image xlink:href="'+source.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" width="256" height="256" preserveAspectRatio="xMidYMid meet" filter="url(#material-tint)"/></svg>';
+ }
+ const result='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);materialImageAppearanceCache.set(key,result);if(materialImageAppearanceCache.size>64)materialImageAppearanceCache.delete(materialImageAppearanceCache.keys().next().value);return result;
+}
+function applyMaterialAppearance(el,o){
+ const spec=materialAppearanceSpec(o);if(!spec||!el)return;
+ if(o.type==='icon'){const image=el.querySelector('img'),source=materialIconSource(o);if(image&&image.getAttribute('src')!==source)image.src=source;return}
+ if(spec.mode!=='color'||!o.materialColorInitialized)return;
+ const color=materialColorValue(o),signature=o.id+':'+color;if(el._materialColorSignature===signature)return;
+ let svg=o.type==='stack'?stackMarkup(o.id):o.type==='linestack'?linearStackMarkup(o.id):o.type==='knockback'?knockbackSvg(spec.base,'kb-'+o.id):o.type==='lineknockback'?linearKnockbackSvg(spec.base,'kb-'+o.id):gazeMarkup(o.id);
+ svg=recolorMaterialSvg(svg,color,spec.base);const old=el.querySelector('svg');if(old){const holder=document.createElement('div');holder.innerHTML=svg;old.replaceWith(holder.firstElementChild);el._materialColorSignature=signature;applyShapeStyle(el,o)}
+}
+
 // Original bytes belong to the image library; decoded stills are a memory-only cache.
 const importedImageCache=new Map();
 const emptyImportedImage='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/%3E';
@@ -671,7 +716,7 @@ function copyPngStyle(source,target,pseudo){
  return style;
 }
 
-function clonePngNode(source,{materializePseudo=true}={}){if(source.nodeType===Node.TEXT_NODE)return source.cloneNode();if(source.nodeType!==Node.ELEMENT_NODE)return null;if(source.id==='objectControls'||source.classList.contains('selection-marquee')||source.classList.contains('guide-selection-controls')||source.classList.contains('guide-editor-overlay'))return null;let target=source.cloneNode(false);copyPngStyle(source,target);if(source.namespaceURI!=='http://www.w3.org/2000/svg')target.removeAttribute('id');if(source.classList.contains('selected')){target.classList.remove('selected');target.style.filter='none';target.style.outline='none'}if(source instanceof HTMLImageElement){let src=source.getAttribute('src');target.src=embeddedPngs[src]||(src?.startsWith('data:')?src:source.currentSrc||source.src);if(!target.src.startsWith('data:'))throw new Error('画像を埋め込めません：'+(source.alt||src));target.removeAttribute('srcset');target.loading='eager'}let appendPseudo=pseudo=>{let style=getComputedStyle(source,pseudo);if(style.content==='none'||style.content==='normal'||style.display==='none')return;let node=document.createElement('span');copyPngStyle(source,node,pseudo);node.style.setProperty('content','normal');if(style.content!=='""'&&style.content!=="''")node.textContent=style.content.replace(/^['"]|['"]$/g,'');target.appendChild(node)};if(materializePseudo&&source.namespaceURI==='http://www.w3.org/1999/xhtml')appendPseudo('::before');for(let child of source.childNodes){let cloned=clonePngNode(child);if(cloned)target.appendChild(cloned)}if(materializePseudo&&source.namespaceURI==='http://www.w3.org/1999/xhtml')appendPseudo('::after');return target}
+function clonePngNode(source,{materializePseudo=true}={}){if(source.nodeType===Node.TEXT_NODE)return source.cloneNode();if(source.nodeType!==Node.ELEMENT_NODE)return null;if(source.classList.contains('layout-object-ghost')||source.id==='objectControls'||source.classList.contains('selection-marquee')||source.classList.contains('guide-selection-controls')||source.classList.contains('guide-editor-overlay'))return null;let target=source.cloneNode(false);copyPngStyle(source,target);if(source.namespaceURI!=='http://www.w3.org/2000/svg')target.removeAttribute('id');if(source.classList.contains('selected')){target.classList.remove('selected');target.style.filter='none';target.style.outline='none'}if(source instanceof HTMLImageElement){let src=source.getAttribute('src');target.src=embeddedPngs[src]||(src?.startsWith('data:')?src:source.currentSrc||source.src);if(!target.src.startsWith('data:'))throw new Error('画像を埋め込めません：'+(source.alt||src));target.removeAttribute('srcset');target.loading='eager'}let appendPseudo=pseudo=>{let style=getComputedStyle(source,pseudo);if(style.content==='none'||style.content==='normal'||style.display==='none')return;let node=document.createElement('span');copyPngStyle(source,node,pseudo);node.style.setProperty('content','normal');if(style.content!=='""'&&style.content!=="''")node.textContent=style.content.replace(/^['"]|['"]$/g,'');target.appendChild(node)};if(materializePseudo&&source.namespaceURI==='http://www.w3.org/1999/xhtml')appendPseudo('::before');for(let child of source.childNodes){let cloned=clonePngNode(child);if(cloned)target.appendChild(cloned)}if(materializePseudo&&source.namespaceURI==='http://www.w3.org/1999/xhtml')appendPseudo('::after');return target}
 
 function clonePngStage({preserveDisplay=false,liveField=false}={}){let originalClass=stage.className,originalClip=objectClip.style.getPropertyValue('clip-path'),originalPriority=objectClip.style.getPropertyPriority('clip-path');try{if(!preserveDisplay){stage.classList.add('grid-hidden');stage.classList.remove('field-hidden');objectClip.style.setProperty('clip-path','none','important')}const clone=clonePngNode(stage,{materializePseudo:!liveField});return clone}finally{stage.className=originalClass;if(originalClip)objectClip.style.setProperty('clip-path',originalClip,originalPriority);else objectClip.style.removeProperty('clip-path')}}
 
