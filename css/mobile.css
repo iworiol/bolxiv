@@ -2052,7 +2052,7 @@ body:not(.board-read-only) .page-list-box>.page-tab-actions {
 }
 
 /* ===== css/palette-selection.css ===== */
-.app .layout .left .tool.active,.app .layout .left .icon-choice.active,.app .layout .left .tool.active .glyph {
+.app .layout .left .tool.active,.app .layout .left .icon-choice.active {
   background:var(--blue)!important;
   color:#fff!important;
   -webkit-text-fill-color:#fff!important;
