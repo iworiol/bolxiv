@@ -16,7 +16,7 @@
  function refreshScopes(root=document){for(const {name,selector} of themeScopes){if(root instanceof Element&&root.matches(selector))root.classList.add(name);root.querySelectorAll(selector).forEach(node=>node.classList.add(name))}registerPanelPresentation(root)}
  refreshScopes();
  const appearanceDefaults=Object.freeze({opacity:100,paneOpacity:40,innerOpacity:20});
- let settings={blob:null,name:'',enabled:true,...appearanceDefaults},restored=false,url='',shownBlob=null,busy=false,revision=0,dbPromise=null,queue=Promise.resolve();
+ let settings={blob:null,name:'',enabled:true,...appearanceDefaults},restored=false,restoreState='loading',url='',shownBlob=null,busy=false,revision=0,dbPromise=null,queue=Promise.resolve();
  function database(){
   if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
    const request=indexedDB.open('bolxiv-workspace-appearance',1);
@@ -35,22 +35,24 @@
   const active=!!settings.blob&&settings.enabled;app.style.setProperty('--workspace-background-image',active?layer.style.backgroundImage:'none');
   app.classList.toggle('workspace-background-active',active);document.body.classList.toggle('workspace-background-active',active);document.body.classList.toggle('workspace-theme-root',active);layer.style.opacity=String(active?settings.opacity/100:0);
   toggle.disabled=!restored||busy||!settings.blob;toggle.setAttribute('aria-checked',String(active));toggle.setAttribute('aria-label','背景画像を使用する');toggle.title=!settings.blob?'背景画像が登録されていません':active?'背景画像をOFFにする':'背景画像をONにする';
-  range.value=String(settings.opacity);value.value=settings.opacity+'%';paneRange.value=String(settings.paneOpacity);paneValue.value=settings.paneOpacity+'%';innerRange.value=String(settings.innerOpacity);innerValue.value=settings.innerOpacity+'%';innerRange.disabled=busy||!settings.blob;paneRange.disabled=busy||!settings.blob;name.textContent=settings.blob?settings.name:'画像は設定されていません';remove.disabled=busy||!settings.blob;range.disabled=busy||!settings.blob;choose.disabled=busy;
+  range.value=String(settings.opacity);value.value=settings.opacity+'%';paneRange.value=String(settings.paneOpacity);paneValue.value=settings.paneOpacity+'%';innerRange.value=String(settings.innerOpacity);innerValue.value=settings.innerOpacity+'%';innerRange.disabled=busy||!settings.blob;paneRange.disabled=busy||!settings.blob;name.textContent=settings.blob?settings.name:restoreState==='loading'?'背景設定を復元中です':restoreState==='failed'?'背景設定を読み込めませんでした':'画像は設定されていません';remove.disabled=busy||!settings.blob;range.disabled=busy||!settings.blob;choose.disabled=busy;
  }
  function fail(message,error){status.textContent=message+'。画像を選び直すか、ブラウザーの空き容量を確認して再試行してください。';console.warn(message,error)}
  let restoreTimer;
  const restoring=transaction('readonly',store=>store.get('background')).then(async record=>{
-  if(revision||!record)return;
-  if(!(record.blob instanceof Blob)||!/^image\/(webp|png)$/.test(record.blob.type))return;
-  settings={blob:record.blob,enabled:record.enabled!==false,name:typeof record.name==='string'?record.name:'背景画像',opacity:Number.isFinite(record.opacity)?Math.max(0,Math.min(100,record.opacity)):appearanceDefaults.opacity,paneOpacity:Number.isFinite(record.paneOpacity)?Math.max(0,Math.min(100,record.paneOpacity)):appearanceDefaults.paneOpacity,innerOpacity:Number.isFinite(record.innerOpacity)?Math.max(0,Math.min(100,record.innerOpacity)):appearanceDefaults.innerOpacity};paint();
-  if(settings.enabled){const image=new Image();image.src=url;await image.decode()}
- });
- // Do not expose an unthemed editor while reading or decoding its saved appearance.
- const ready=Promise.race([restoring,new Promise((resolve,reject)=>{restoreTimer=setTimeout(()=>reject(new Error('背景設定の復元がタイムアウトしました')),4000)})]).catch(error=>{++revision;settings={blob:null,name:'',enabled:true,...appearanceDefaults};status.textContent='背景設定を読み込めませんでした。画像を選び直して再試行してください。';console.warn('Workspace background restore failed',error)}).finally(()=>{clearTimeout(restoreTimer);restored=true;paint();document.documentElement.classList.add('app-appearance-ready');document.documentElement.classList.toggle('app-background-preview',!!settings.blob&&settings.enabled)});
+  if(revision)return;
+  if(!record){restoreState='ready';if(!busy)status.textContent='';paint();return}
+  if(!(record.blob instanceof Blob)||!/^image\/(webp|png)$/.test(record.blob.type))throw new Error('保存された背景画像の形式を読み込めません');
+  const next={blob:record.blob,enabled:record.enabled!==false,name:typeof record.name==='string'?record.name:'背景画像',opacity:Number.isFinite(record.opacity)?Math.max(0,Math.min(100,record.opacity)):appearanceDefaults.opacity,paneOpacity:Number.isFinite(record.paneOpacity)?Math.max(0,Math.min(100,record.paneOpacity)):appearanceDefaults.paneOpacity,innerOpacity:Number.isFinite(record.innerOpacity)?Math.max(0,Math.min(100,record.innerOpacity)):appearanceDefaults.innerOpacity};
+  if(next.enabled){const source=URL.createObjectURL(next.blob);try{const image=new Image();image.src=source;await image.decode()}finally{URL.revokeObjectURL(source)}}
+  if(revision)return;settings=next;restoreState='ready';if(!busy)status.textContent='';paint();
+ }).catch(error=>{if(revision)return;restoreState='failed';status.textContent='背景設定を読み込めませんでした。保存済みの画像は削除していません。再読み込みして再試行してください。';paint();console.warn('Workspace background restore failed',error)});
+ // Bound startup waiting, not the lifetime of the saved appearance restore.
+ const ready=Promise.race([restoring,new Promise(resolve=>{restoreTimer=setTimeout(()=>{if(restoreState==='loading'&&!busy)status.textContent='背景設定の復元を続けています。ツールはそのまま使用できます。';resolve()},4000)})]).finally(()=>{clearTimeout(restoreTimer);restored=true;paint();document.documentElement.classList.add('app-appearance-ready');document.documentElement.classList.toggle('app-background-preview',!!settings.blob&&settings.enabled)});
  paint();
  async function importImage(file){
   if(!file||busy)return;
-  const request=++revision;busy=true;status.textContent='画像を読み込み中…';paint();let source='';
+  const request=revision;busy=true;status.textContent='画像を読み込み中…';paint();let source='';
   try{
    if(!/^image\/(png|jpeg|webp|gif|avif|bmp)$/.test(file.type))throw new Error('PNG・JPEG・WebP・GIF・AVIF・BMPの画像を選んでください');
    if(file.size>25*1024*1024)throw new Error('25MB以下の画像を選んでください');
@@ -58,11 +60,11 @@
    if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>64000000)throw new Error('画像が大きすぎるか、読み込めない形式です');
    const scale=Math.min(1,1920/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.85));if(!blob)throw new Error('画像を変換できませんでした');
-   if(request!==revision)return;const next={blob,name:file.name,enabled:true,opacity:settings.opacity,paneOpacity:settings.paneOpacity,innerOpacity:settings.innerOpacity};await persist(next);if(request!==revision)return;settings=next;paint();status.textContent='背景画像を保存しました';
+   if(request!==revision)return;const next={blob,name:file.name,enabled:true,opacity:settings.opacity,paneOpacity:settings.paneOpacity,innerOpacity:settings.innerOpacity};await persist(next);if(request!==revision)return;++revision;settings=next;restoreState='ready';paint();status.textContent='背景画像を保存しました';
   }catch(error){fail('背景画像を変更できませんでした（'+(error?.message||'読み込み失敗')+'）',error)}finally{if(source)URL.revokeObjectURL(source);busy=false;paint()}
  }
  async function clear(){
-  ++revision;await ready;await queue;await persist({blob:null});settings={blob:null,name:'',enabled:true,...appearanceDefaults};paint();
+  ++revision;await ready;await queue;await persist({blob:null});settings={blob:null,name:'',enabled:true,...appearanceDefaults};restoreState='ready';paint();
  }
  toggle.onclick=async()=>{if(toggle.disabled)return;const previous=settings;settings={...settings,enabled:!settings.enabled};busy=true;paint();try{await persist({...settings});status.textContent=settings.enabled?'背景画像をONにしました':'背景画像をOFFにしました'}catch(error){settings=previous;fail('背景画像の表示状態を保存できませんでした',error)}finally{busy=false;paint()}};
  button.onclick=()=>{paint();dialog.showModal()};dialog.querySelector('[data-background-close]').onclick=()=>dialog.close();

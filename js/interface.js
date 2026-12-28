@@ -1155,6 +1155,34 @@ function updatePanelHeader({title,change,collapse},{markup,label,nextLabel,expan
 })();
 
 ;
+// The collection entry is a sibling tool only in the full collection layout.
+function boardToolsEntryUrl(current=location.href){
+ const url=new URL(current);
+ if(['file:','http:','https:'].includes(url.protocol)&&url.hostname!=='iworiol.github.io'&&/\/tools\/BOARD_OF_LIGHT_XIV\/tool\/(?:index\.html)?$/.test(url.pathname))return new URL('../../TOOLS_OF_LIGHT_XIV/tool/index.html',url).href;
+ return 'https://iworiol.github.io/tolxiv/';
+}
+(()=>{
+ const button=document.getElementById('toolsMenuButton'),menu=document.createElement('div');
+ menu.id='toolsMenu';menu.className='mode-switch-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','TOOLSメニュー');setMenuOpen(menu,false);document.body.append(menu);
+ function close(focus=false){setMenuOpen(menu,false,{trigger:button,restoreFocus:focus})}
+ const entry=createMenuAction({label:'TOOLSへ',onInvoke(){close();flushScheduledBoardSave();location.assign(boardToolsEntryUrl())}});menu.append(entry);
+ function open(){
+  document.dispatchEvent(new Event('menu-context-changing'));closeObjectContextMenu();closeColorPopovers();closeJsonImportMenu();closeJsonExportMenu();closeHelpMenu();
+  const modeMenu=document.getElementById('modeSwitchMenu');if(modeMenu)setMenuOpen(modeMenu,false);
+  document.querySelector('.top').classList.remove('phone-menu-open');document.querySelector('.phone-menu-toggle')?.setAttribute('aria-expanded','false');
+  addPhoneMenuClose(menu,()=>close(true));setMenuOpen(menu,true,{trigger:button});
+  const rect=button.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-8))+'px';entry.focus({preventScroll:true});
+ }
+ button.onclick=()=>menu.hidden?open():close(true);
+ button.addEventListener('keydown',event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();open()}});
+ bindMenuOutsideDismiss({menu,inside:[button],eventRoot:window,onDismiss:()=>close()});
+ window.addEventListener('keydown',event=>{
+  // Keep Space on this menu out of the canvas-panning shortcut.
+  if(event.code==='Space'&&(event.target===button||!menu.hidden&&menu.contains(event.target))){event.preventDefault();event.stopImmediatePropagation();if(!event.repeat)event.target.closest('button')?.click();return}
+  if(menu.hidden)return;if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close(true);return}if(menu.contains(event.target)&&navigateMenu(event,menu,{onClose:restore=>close(restore)}))event.stopImmediatePropagation();
+ },true);
+})();
+
 // ===== js/canvas/board-zoom-menu.js =====
 (()=>{
  const trigger=document.getElementById('resetBoardZoom'),menu=document.createElement('div');menu.id='boardZoomMenu';menu.className='board-zoom-menu';setMenuOpen(menu,false);menu.setAttribute('role','menu');menu.setAttribute('aria-label','表示倍率');document.body.append(menu);
