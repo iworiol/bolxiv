@@ -183,42 +183,56 @@
  async function recordLastUpload(){lastSavedAt=Date.now();paintLastSaved();try{await localRecord('last-upload:'+account,lastSavedAt,true)}catch{console.warn('Drive保存時刻を端末に記録できませんでした')}}
  function paintLastSaved(){const label=node('googleDriveLastSaved');label.hidden=!account;const text=lastSavedAt?'この端末からの最終保存：'+new Date(lastSavedAt).toLocaleString('ja-JP'):'この端末からの最終保存：まだありません';if(label.textContent!==text)label.textContent=text}
  function paint(){paintLastSaved();paintConnection();connect.hidden=!!store;logout.hidden=!store;retry.hidden=(!store&&!resumePending)||busy||!choice.hidden;retry.textContent=reloadRequired?'再読み込み':'再試行';node('googleDriveRecovery').hidden=!backedUp;dialog.querySelector('[data-drive-close]').disabled=busy;connect.disabled=busy||!allowed||!window.google?.accounts?.oauth2;logout.disabled=busy;node('googleDriveUseRemote').disabled=node('googleDriveUseLocal').disabled=busy}
- async function settleLocal(){await window.Bolxiv.motion.whenReady();flushScheduledBoardSave();await window.boardStorage.flush();await window.Bolxiv.motion.flush();if(['content','presets','sequence'].some(source=>window.BolxivSaveStatus.get(source)==='未保存')||window.Bolxiv.motion.saving)throw Error('端末内の保存を確認してください')}
- function payload(){if(window.Bolxiv.phaseMasters.active)window.Bolxiv.phaseMasters.commit();if(!window.Bolxiv.phaseMasters.active)contentBoards[activeContent]=data;return {content:jsonExportPayload(contentBoards,true,{includeSequence:true,forSync:true}),presets:userPresetLibrary.syncPayload()}}
+ async function settleLocal(){await settleBoardExchange({includePresets:true})}
+ function payload(){const context=currentBoardContext(),boards=projectOwnedContentBoards(context.contents,context.contentIndex,context.saveBoard);return {content:jsonExportPayload(boards,true,{includeSequence:true,forSync:true}),presets:userPresetLibrary.syncPayload()}}
  function hasSequence(value){return value.content.contents.some(c=>(c.sequencePlaylist||[]).length||(c.sequenceData?.phases||[]).length||(c.sequenceData?.groups||[]).length)}
  function legacyPayload(value){const copy=structuredClone(value);copy.content.version=5;for(const board of copy.content.contents){delete board.pageSequenceIds;delete board.sequencePlaylist;delete board.sequenceData}return copy}
  function empty(value){const c=value.content;return !hasSequence(value)&& !c.phaseMasters.length&&!c.phaseMasterGroups.length&&!value.presets.presets.length&&c.contents.length===1&&c.contents[0].title==='新規コンテンツ1'&&c.contents[0].pages.length===1&&!c.contents[0].pages[0].length&&(c.contents[0].pageNames||[]).every(n=>n==='新規フェーズ')&&!(c.contents[0].phaseGroups||[]).length&&!(c.contents[0].pageNotes||[]).some(Boolean)}
- function editing(){return !!document.querySelector('input:focus,textarea:focus,[contenteditable="true"]:focus,.selection-marquee')||!!window.Bolxiv.pngPreview?.active||!!window.Bolxiv.motion?.syncBusy||!!document.querySelector('dialog[open]:not(#googleLoginDialog)')}
- async function remember(hash){meta={account,base,hash,payloadVersion:6};await localRecord('state',meta,true);baseline=hash}
+ function editing(){return editingContentIndex>=0||!!document.querySelector('input:focus,textarea:focus,[contenteditable="true"]:focus,.selection-marquee')||!!window.Bolxiv.pngPreview?.active||!!window.Bolxiv.motion?.syncBusy||!!document.querySelector('dialog[open]:not(#googleLoginDialog)')}
+ async function remember(hash){const next={account,base,hash,payloadVersion:6};await localRecord('state',next,true);meta=next;baseline=hash}
  async function backup(value){await localRecord('backup',value,true);backedUp=value;paint()}
  function validate(value){
   if(!value?.content||![5,6].includes(value.content.version)||!Array.isArray(value.content.contents)||!value.content.contents.length||value.content.contents.some(c=>!c||!Array.isArray(c.pages)||!c.pages.length||c.pages.some(p=>!Array.isArray(p))))throw Error('Driveのコンテンツデータが不正です');
-  const boards=parseImportedBoards(JSON.stringify(value.content),{includeSequence:true,preserveSequenceIds:true}),presets=userPresetLibrary.prepareSync(value.presets);return {boards,presets};
+  const boards=parseImportedBoards(JSON.stringify(value.content),{includeSequence:true,preserveSequenceIds:true,stageImages:true}),presets=userPresetLibrary.prepareSync(value.presets);return {boards,presets};
  }
- async function install(value){
-  if(!dialog.open)lockForRead();
-  await settleLocal();
-  const historyBefore=contentListHistory.slice(),futureBefore=contentListFuture.slice();
-  const prepared=validate(value),previous=payload(),previousPrepared=validate(previous);await backup(previous);applying=true;
+ async function install(prepared){
+  lockForRead();await settleLocal();applying=true;
   try{
-   await window.Bolxiv.setMode('edit');if(readLock)readLock.app.inert=true;if(window.Bolxiv.phaseMasters.active)window.Bolxiv.phaseMasters.leave();
-   userPresetLibrary.replaceForSync(prepared.presets);applyImportedBoards(prepared.boards,'replace',{preserveFieldIds:true});await settleLocal();
-   if(window.BolxivSaveStatus.get('content')==='未保存')throw Error('読み込んだデータを端末に保存できません');
-  }catch(error){
-   try{userPresetLibrary.replaceForSync(previousPrepared.presets);applyImportedBoards(previousPrepared.boards,'replace',{preserveFieldIds:true});await settleLocal();contentListHistory.splice(0,contentListHistory.length,...historyBefore);contentListFuture.splice(0,contentListFuture.length,...futureBefore);contentSelectorCache=null}catch{say('端末への保存に失敗。退避JSONを保存してください')}
-   throw error;
+   await window.Bolxiv.setMode('edit');readLock.app.inert=true;
+   const options={preserveFieldIds:true};prepareImportedBoardTarget(prepared.boards,'replace',options);await settleLocal();await backup(payload());
+   const previous=captureBoardImportState(prepared.boards),presetsBefore=userPresetLibrary.captureSyncInstallState();let presetResult,boardResult,boardStarted=false;
+   try{
+    presetResult=userPresetLibrary.installForSync(prepared.presets);if(presetResult.status!=='saved')throw Error('プリセットの保存に失敗しました');
+    boardStarted=true;boardResult=performImportedBoards(prepared.boards,'replace',options);publishExchangeNotice(boardResult);await settleLocal();
+   }catch(error){
+    let recoveryFailed=false,presetRecovery;
+    if(boardStarted)try{await restoreBoardImportState(previous,prepared.boards)}catch(recovery){recoveryFailed=true;console.error('Drive content recovery failed',recovery)}
+    if(presetResult?.status==='saved')try{presetRecovery=userPresetLibrary.restoreSyncInstallState(presetsBefore);if(presetRecovery.status!=='saved')recoveryFailed=true}catch(recovery){recoveryFailed=true;console.error('Drive preset recovery failed',recovery)}
+    else if(presetResult?.status==='failed')window.BolxivSaveStatus.set('presets','保存済み');
+    try{await settleLocal()}catch(recovery){recoveryFailed=true;console.error('Drive recovery persistence failed',recovery)}
+    try{if(presetRecovery)userPresetLibrary.presentSyncInstall(presetRecovery);if(boardStarted)renderPreparedLayout(data)}catch(recovery){console.error('Drive recovery presentation failed',recovery)}
+    if(recoveryFailed)error.recoveryFailed=true;throw error;
+   }
+   return {presetResult,boardResult};
   }finally{applying=false}
+ }
+ function presentInstallation({presetResult,boardResult}){
+  try{userPresetLibrary.presentSyncInstall(presetResult);presentImportedBoards(boardResult)}catch(error){console.error('Drive installation presentation failed',error);try{notifyFailure('Driveのデータは保存済みですが、表示を更新できませんでした',{error})}catch(viewError){console.warn('Drive presentation notice failed',viewError)}}
+ }
+ async function finishInstallation(result,fileId,session){
+  try{if(session!==epoch)return false;const previousBase=base;base=fileId;try{await remember(await fingerprint(payload()))}catch(error){base=previousBase;throw error}dirty=false;return true}
+  finally{presentInstallation(result)}
  }
  function offer(files,message){if(files.length)message+=' 選んだ側のシーケンス・プレイリストも含めて置き換えます。旧データに含まれない動きは引き継がれません。';choice.hidden=false;versions.replaceChildren();for(const file of files){const option=document.createElement('option');option.value=file.id;option.textContent=new Date(file.createdTime).toLocaleString()+' '+(file.appProperties?.summary||'保存データ');versions.append(option)}versions.hidden=!files.length;dialog.querySelector('label[for=googleDriveVersion]').hidden=!files.length;node('googleDriveUseRemote').hidden=!files.length;node('googleDriveChoiceText').textContent=message;clearTimeout(timer);say('データの選択が必要');paint();if(!dialog.open)dialog.showModal()}
  function pauseForReload(message){reloadRequired=true;clearTimeout(timer);say(message+' この端末の変更は保持しています。読み込むにはリロードしてください。');paint()}
  function fail(error,action='auto'){
   clearTimeout(timer);if(error.name==='AbortError'&&!store)return;
   if(error.status===401){disconnect(false,{reason:'reauth'});dirty=true;say('再ログインが必要。端末内の内容は保持しています');paint();return}
-  say((navigator.onLine?'同期できません：'+driveErrorMessage(error):'オフライン。端末内に保存しています')+'。JSONへの保存も利用できます');
+  say(error.recoveryFailed?'同期できません：復旧した内容の端末への保存を確認できません。退避JSONを保存してください':(navigator.onLine?'同期できません：'+driveErrorMessage(error):'オフライン。端末内に保存しています')+'。JSONへの保存も利用できます');
   if(action==='startup'){reloadRequired=true;paint();return}
   if(store&&!reloadRequired&&choice.hidden&&retries<5){timer=setTimeout(()=>run(action),Math.min(60000,5000*2**retries++))}paint();
  }
- async function pull(file,session,current){const value=await store.read(file.id,current);if(session!==epoch)return;validate(value);if(changeRevision!==pull.revision||editing()&&!dialog.open){offer([file],'Drive側が更新されました。編集中の内容を確認して選んでください。');return}await install(value);if(session!==epoch)return;base=file.id;dirty=false;await remember(await fingerprint(payload()));say('保存済み');}
+ async function pull(file,session,current){const value=await store.read(file.id,current);if(session!==epoch)return;const prepared=validate(value);if(changeRevision!==pull.revision||editing()&&!dialog.open){offer([file],'Drive側が更新されました。編集中の内容を確認して選んでください。');return}const result=await install(prepared);if(await finishInstallation(result,file.id,session))say('保存済み');}
  async function run(action='auto'){
   if(!store||busy)return;if((reloadRequired||!choice.hidden)&&action==='auto')return;if(drag||boardSaveSuspended||window.Bolxiv.motion?.syncBusy){schedule(action);return;}if(!userPresetLibrary.syncReady()){schedule();return;}const session=epoch;let revision=changeRevision;busy=true;paint();
   try{
@@ -227,10 +241,10 @@
    const current=payload();revision=changeRevision;const hash=await fingerprint(current);if(meta?.account===account&&!meta.payloadVersion&&!hasSequence(current)&&await fingerprint(legacyPayload(current))===meta.hash){meta={...meta,hash,payloadVersion:6};baseline=hash}if(action==='auto'&&hash===baseline){dirty=false;say('保存済み');return}const files=await store.list();if(session!==epoch)return;const tips=store.tips(files);
    if(action==='remote'){
     const id=versions.value,file=tips.find(f=>f.id===id);if(!file)throw Error('Driveが更新されました。再試行してください');
-    const remote=await store.read(id,current);if(session!==epoch)return;validate(remote);
+    const remote=await store.read(id,current);if(session!==epoch)return;const prepared=validate(remote);
     // Publish the explicit choice before changing local data; preserve every competing version.
     const resolved=tips.length>1?await store.write(remote,tips.map(f=>f.id)):id;if(session!==epoch)return;if(tips.length>1)await recordLastUpload();
-    await install(remote);base=resolved;await remember(await fingerprint(payload()));dirty=false;choice.hidden=true;say('保存済み');return;
+    const result=await install(prepared);if(await finishInstallation(result,resolved,session)){choice.hidden=true;say('保存済み')}return;
    }
    if(action==='auto'){const expected=base||(meta?.account===account?meta.base:null);if(tips.length>1||(tips[0]?.id||null)!==expected){pauseForReload('別の端末でDriveのデータが更新されているため、上書きを止めました。');return}if(!base&&expected)base=expected}
    if(action!=='local'&&tips.length>1){offer(tips,'別の端末で同時に編集されたデータがあります。残す内容を選んでください。');return}

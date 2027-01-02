@@ -1,5 +1,7 @@
 // Ordered application entry. These same files are edited and distributed.
 window.BolxivApplicationFiles = [
+  "js/edit-model.js",
+  "js/edit-operations.js",
   "js/canvas.js",
   "js/data-io.js",
   "js/embedded-images.js",

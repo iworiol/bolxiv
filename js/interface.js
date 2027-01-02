@@ -78,14 +78,11 @@
   if(!['group-scale','group-rotate'].includes(drag?.mode)||drag.pointerId!==e.pointerId)return;e.preventDefault();e.stopImmediatePropagation();
   if(drag.mode==='group-rotate'){
    if(drag.board!==data||drag.page!==current()){finish(null);return}
-   const r=layer.getBoundingClientRect(),angle=Math.atan2(e.clientY-(r.top+drag.cy/100*r.height),e.clientX-(r.left+drag.cx/100*r.width));let delta=angle-drag.lastAngle;while(delta>Math.PI)delta-=2*Math.PI;while(delta<-Math.PI)delta+=2*Math.PI;drag.degrees+=delta*180/Math.PI;drag.lastAngle=angle;const degrees=Math.round(drag.degrees);drag.rotateContents=e.shiftKey;drag.orientationOnly=e.shiftKey;applyObjectGroupRotation(drag.items,drag.cx,drag.cy,degrees,drag.rotateContents,drag.orientationOnly);drag.moved=normalizedObjectRotation(degrees)!==0;for(const item of current().filter(o=>drag.items.some(original=>original.id===o.id)))updateShapeFromData(item,false);renderObjectGroupControls();const amount=objectGroupRotationValue(current().filter(o=>drag.items.some(original=>original.id===o.id)),drag.orientationOnly);for(const id of (drag.orientationOnly?['groupOrientationRange','groupOrientationNumber']:['groupRotationRange','groupRotationNumber'])){const input=document.getElementById(id);if(input)input.value=amount}const value=document.getElementById(drag.orientationOnly?'groupOrientationValue':'groupRotationValue');if(value)value.textContent=amount;const section=document.getElementById('objectGroupProperties');if(section)refreshObjectGroupDimensions(section,current().filter(o=>drag.items.some(original=>original.id===o.id)));return;
+   const r=layer.getBoundingClientRect(),angle=Math.atan2(e.clientY-(r.top+drag.cy/100*r.height),e.clientX-(r.left+drag.cx/100*r.width));const result=performCanvasGroupRotation(drag,angle,e.shiftKey,layer.clientWidth||640,layer.clientHeight||640);if(result.status==='stale'){finish(null);return}presentCanvasGroupChange(result,drag);renderObjectGroupControls();const amount=objectGroupRotationValue(current().filter(o=>drag.items.some(original=>original.id===o.id)),drag.orientationOnly);for(const id of (drag.orientationOnly?['groupOrientationRange','groupOrientationNumber']:['groupRotationRange','groupRotationNumber'])){const input=document.getElementById(id);if(input)input.value=amount}const value=document.getElementById(drag.orientationOnly?'groupOrientationValue':'groupRotationValue');if(value)value.textContent=amount;const section=document.getElementById('objectGroupProperties');if(section)refreshObjectGroupDimensions(section,current().filter(o=>drag.items.some(original=>original.id===o.id)));return;
   }
   const denominator=drag.vx*drag.vx+drag.vy*drag.vy;if(!denominator)return;
   let factor=1+((e.clientX-drag.startX)*drag.vx+(e.clientY-drag.startY)*drag.vy)/denominator;
-  drag.spacing=e.shiftKey;
-  factor=applyObjectGroupScale(drag.items,drag.cx,drag.cy,factor,drag.spacing,drag.geometry);drag.moved=drag.moved||Math.abs(factor-1)>.0001;
-  const ids=new Set(drag.items.map(item=>item.id)),items=current().filter(item=>ids.has(item.id));
-  for(const item of items)updateShapeFromData(item,false);
+  const result=performCanvasGroupScale(drag,factor,e.shiftKey);if(result.status==='stale'){finish(null);return}const items=result.items;presentCanvasGroupChange(result,drag);
   renderObjectGroupControls();
   const section=document.getElementById('objectGroupProperties');if(section)refreshObjectGroupDimensions(section,items);
  },true);
@@ -93,7 +90,7 @@
   if(!['group-scale','group-rotate'].includes(drag?.mode)||e&&drag.pointerId!==e.pointerId)return;e?.preventDefault();e?.stopImmediatePropagation();
   const gesture=drag;drag=null;if(stage.hasPointerCapture(gesture.pointerId))stage.releasePointerCapture(gesture.pointerId);
   if(gesture.board&&(gesture.board!==data||gesture.page!==current()))return;
-  if(cancel){Object.assign(data,JSON.parse(gesture.beforeData));renderAndSave()}else if(gesture.moved){recordHistory(gesture.beforeData);renderAndSave()}
+  if(cancel){const result=cancelCanvasGesture(gesture);publishEditSaveNotice(result);if(result.status==='changed'){if(currentBoardContext().editable)renderPreparedLayout(data);else renderAndSave()}}else if(gesture.moved){const result=finishCanvasGesture(gesture);publishEditSaveNotice(result);if(result.status==='changed'){if(result.legacy){recordHistory(gesture.beforeData);renderAndSave()}else renderPreparedLayout(data)}}
  }
  document.addEventListener('pointerup',e=>finish(e),true);document.addEventListener('pointercancel',e=>finish(e,true),true);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&['group-scale','group-rotate'].includes(drag?.mode)){e.preventDefault();e.stopImmediatePropagation();finish(null,true)}},true);
@@ -105,7 +102,7 @@
   cancelPress();suppressClick=false;if(e.pointerType!=='touch'||boardReadOnly||phaseComparisonActive())return;
   const node=e.target.closest('#objects .obj,#objectList .object-row');if(!node||e.target.closest('input,.object-index')||e.target.closest('button')&&!e.target.closest('.object-name'))return;
   const p={id:e.pointerId,x:e.clientX,y:e.clientY,objectId:node.dataset.id};press=p;
-  p.timer=setTimeout(()=>{if(press!==p)return;drag=null;suppressClick=true;if(!individualGroupSelectionActive()||!selectedIds.includes(p.objectId))selectedIds=selectedIds.includes(p.objectId)?expandObjectGroups(selectedIds):objectGroupIds(p.objectId);selected=p.objectId;renderSelectionOnly();openObjectContextMenu(p.objectId,p.x,p.y);cancelPress()},500);
+  p.timer=setTimeout(()=>{if(press!==p)return;drag=null;suppressClick=true;if(!individualGroupSelectionActive()||!selectedIds.includes(p.objectId))selectedIds=selectedIds.includes(p.objectId)?expandObjectGroups(selectedIds):objectGroupIds(p.objectId);selected=p.objectId;presentObjectSelectionChange();openObjectContextMenu(p.objectId,p.x,p.y);cancelPress()},500);
  },true);
  document.addEventListener('pointermove',e=>{if(press&&press.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)cancelPress()},true);
  for(const type of ['pointerup','pointercancel'])document.addEventListener(type,cancelPress,true);
@@ -174,7 +171,7 @@ function createSvgPresetItems(groups,{positioned=false}={}){
 function placeBuiltinGroupArtwork(cx,cy){
  if(boardReadOnly||phaseComparisonActive()||window.Bolxiv?.pngPreview?.active||window.Bolxiv?.phaseMasters?.active)return;
  const items=JSON.parse(JSON.stringify(phaseGroupArtworkData.objects)),groupId=createObjectId();for(const item of items){item.id=createObjectId();item.x+=cx-50;item.y+=cy-50;item.objectGroupId=groupId;item.objectGroupName='そう、＊＊よ。'}
- snapshot();current().push(...items);individualGroupSelection=null;selectedIds=items.map(item=>item.id);selected=selectedIds[0];setTapPlacementArmed(false);selectPlacementTool('select');hideTouchPlacementPreview();renderAndSave();closePaletteAfterPlacement();notify('「そう、＊＊よ。」を配置しました');
+ const result=performLayoutObjectInsert(items,{selectFirst:true,clearIndividual:true});setTapPlacementArmed(false);selectPlacementTool('select');hideTouchPlacementPreview();presentLayoutStructureChange(result);closePaletteAfterPlacement();notify('「そう、＊＊よ。」を配置しました');
 }
 
 function placeBuiltinFieldMarkers(cx,cy){
@@ -183,9 +180,9 @@ function placeBuiltinFieldMarkers(cx,cy){
   const positions=[['A',0,-.285],['B',.285,0],['C',0,.275],['D',-.285,0],['1',-.17,-.17],['2',.175,-.17],['3',.175,.16],['4',-.17,.16]];
   const items=positions.map(([name,x,y])=>createPlacementObject({type:'icon',name:'フィールド'+name,src:iconPath(name.toLowerCase(),'field-marker-transparent')},cx+x*size.width/640*100,cy+y*size.height/640*100));
   const groupId=createObjectId();for(const item of items){item.objectGroupId=groupId;item.objectGroupName='フィールドマーカー'}
-  snapshot();current().push(...items);selected=items[0].id;selectedIds=items.map(item=>item.id);
+  const result=performLayoutObjectInsert(items,{selectFirst:true});
   setTapPlacementArmed(false);selectPlacementTool('select');hideTouchPlacementPreview();
-  renderAndSave();closePaletteAfterPlacement();notify('フィールドマーカー8個を配置しました');
+  presentLayoutStructureChange(result);closePaletteAfterPlacement();notify('フィールドマーカー8個を配置しました');
 }
 
 // ===== js/canvas/edit-mode-setup.js =====
@@ -225,8 +222,8 @@ function placeBuiltinFieldMarkers(cx,cy){
   if(window.Bolxiv?.pngPreview?.active){window.Bolxiv.pngPreview.close();if(currentMode()===mode)return}
   document.activeElement?.blur();if(mode==='edit')selectedPhaseIndexes=[];boardReadOnly=mode==='view';
   try{localStorage.setItem('bolxiv-read-only',String(boardReadOnly))}catch{}
-  selected=null;selectedIds=[];drag=null;setTapPlacementArmed(false);selectPlacementTool('select');hideTouchPlacementPreview();clearAlignmentGuides();closeObjectContextMenu();closeColorPopovers();closeJsonImportMenu();
-  update();render();document.querySelector('.layout').classList.toggle('phone-content-open',mode==='edit'?(editContentOpen??contentWasOpen):false);
+  selected=null;selectedIds=[];individualGroupSelection=null;drag=null;setTapPlacementArmed(false);selectPlacementTool('select');hideTouchPlacementPreview();clearAlignmentGuides();closeObjectContextMenu();closeColorPopovers();closeJsonImportMenu();
+  update();renderCurrentLayoutPresentation();document.querySelector('.layout').classList.toggle('phone-content-open',mode==='edit'?(editContentOpen??contentWasOpen):false);
  }
  window.Bolxiv.setMode=selectMode;
  for(const [mode,label] of modes){const item=document.createElement('button');item.type='button';item.dataset.mode=mode;item.textContent=label;item.setAttribute('role','menuitemradio');item.onclick=()=>selectMode(mode).catch(error=>notify('モードを切り替えられませんでした：'+(error?.message||String(error))));menu.append(item)}
@@ -531,6 +528,7 @@ function confirmPhoneLayerDeletion(id,individual=false){
   if(event.isComposing||event.keyCode===229)return;
   if(event.key==='Escape'){event.preventDefault();close();return}
   const key=event.key.toLowerCase(),shortcut=(event.ctrlKey||event.metaKey)&&['c','v','x','z','y'].includes(key),objectAction=['delete','backspace'].includes(key)||key.startsWith('arrow')&&!event.target.closest('#pages,button,[role="separator"]');
+  if(shortcut&&key==='v'&&!event.shiftKey&&!event.altKey&&!drag&&clipboardObjects.length&&clipboardShortcutOwner(event.target,key)==='phase-paste')return;
   if(shortcut||objectAction){event.preventDefault();event.stopImmediatePropagation()}
  },true);
  new MutationObserver(sync).observe(layout,{attributes:true,attributeFilter:['class']});
@@ -1071,7 +1069,7 @@ const panelPresentationRules=[
  ['panel-surface-controls','.content-heading-row,.right>.layer-group>.board-title-row,#pngPreview .png-preview-heading,#pngPreview .png-preview-settings>h3,#pngPreview .output-switch-tabs,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phase-heading-row,:is(#contentPanel,.workspace-theme-ui).workspace-theme-ui .phone-object-tabs'],
  ['panel-surface-compact','#fieldGuideEditor .guide-section-heading,#fieldGuideEditor .panel-view-header,.content-heading-row,#contentPanel .phase-heading-row,#contentPanel .phone-object-tabs,#objectLayerPanel .property-heading,#objectLayerPanel .phone-object-tabs,.phone-view-content>.phone-reader-tabs,#pngPreview .png-preview-settings>h3,#pngPreview .output-switch-tabs'],
  ['panel-surface-overlay',':is(#contentPanel,.workspace-theme-ui).workspace-theme-ui :is(#contentSelect,#phaseMasterAssignment>.accordion-toggle,#phaseMasterGroupProperties>.accordion-toggle,#toggleLayers,#toggleInspector,.png-preview-settings #phaseMemo>summary,#fieldGuideEditor .guide-section-heading)'],
- ['panel-surface-frame panel-frame-content','#contentPanel.content-panel>:is(.page-controls,#phaseMasterAssignment)'],
+ ['panel-surface-frame panel-frame-content','#contentPanel.content-panel>:is(.page-controls,#phaseMasterAssignment,#phaseMasterGroupProperties)'],
  ['panel-surface-frame panel-frame-object',':is(#objectLayerPanel,.workspace-theme-panels) .property-group:has(>#toggleLayers,>#toggleInspector)'],
  ['panel-surface-frame panel-frame-field','#fieldGuideEditor .guide-editor-properties,#fieldGuideEditor .guide-property-frame']
 ];
@@ -1227,7 +1225,7 @@ function boardToolsEntryUrl(current=location.href){
     gridVisible=value!==0;
     if(value)gridSpacing=value;
     rememberViewSetting(window.Bolxiv.motion?.active?'sequenceGrid':'layoutGrid',{visible:gridVisible,spacing:gridSpacing});
-    updateGridToggle();render();close(true);
+    updateGridToggle();renderCurrentLayoutPresentation();close(true);
    };
    return item;
   });
@@ -1259,11 +1257,58 @@ const userPresetLibrary=(()=>{
  const menu=document.createElement('div');menu.id='userPresetMenu';manage.setAttribute('aria-controls',menu.id);menu.className='object-context-menu';setMenuOpen(menu,false);menu.setAttribute('role','menu');document.body.append(menu);
  function close(){const restore=!menu.hidden&&menu.contains(document.activeElement)&&matchMedia('(min-width:851px)').matches,origin=menu._opener;setMenuOpen(menu,false);if(restore){manage.focus({preventScroll:true});origin?.closest('.preset-manager-row')?.focus({preventScroll:true})}}
  function blocked(){return boardReadOnly||phaseComparisonActive()||window.Bolxiv?.pngPreview?.active||window.Bolxiv?.phaseMasters?.active}
- function recordPresetChange(before,after,customLabel=null){if(before===after)return;const a=JSON.parse(before),b=JSON.parse(after),label=customLabel||(b.length>a.length?'登録':b.length<a.length?'削除':a.some((item,index)=>item.id!==b[index]?.id)?'並べ替え':'名前変更');presetHistory.push({before,after,label});if(presetHistory.length>50)presetHistory.shift();presetFuture.length=0}
- function save(next,{record=true,label=null}={}){const before=JSON.stringify(presets),after=JSON.stringify(next);window.BolxivSaveStatus.set('presets','保存中…');try{localStorage.setItem(key,after);presets=next;if(record)recordPresetChange(before,after,label);window.BolxivSaveStatus.set('presets','保存済み');render();renderManager();syncPresetHistory();return true}catch(error){window.BolxivSaveStatus.set('presets','未保存');console.warn('Preset persistence failed',error);notifyFailure('プリセットを保存できませんでした',{error,retained:editingPreset?'入力した名称はそのまま残っています':'保存済みのプリセットは変更していません',action:editingPreset?'ページを閉じずに空き容量・保存設定を確認し、もう一度確定してください':'「エクスポート」からユーザープリセットJSONを保存し、空き容量・保存設定を確認してください'});return false}}
+ function performPresetSave(next,{record=true,label=null}={}){
+  const before=JSON.stringify(presets),after=JSON.stringify(next),entry=record&&preparePresetHistoryEntry(before,after,label);
+  try{localStorage.setItem(key,after)}
+  catch(error){return {status:'failed',error,saveNotice:window.BolxivSaveStatus.update('presets','未保存')}}
+  presets=next;
+  if(entry){presetHistory.push(entry);if(presetHistory.length>50)presetHistory.shift();presetFuture.length=0}
+  return {status:'saved',saveNotice:window.BolxivSaveStatus.update('presets','保存済み')};
+ }
+ function presentPresetSave(result){
+  publishEditSaveNotice(result);
+  if(result.status==='failed'){
+   console.warn('Preset persistence failed',result.error);
+   notifyFailure('プリセットを保存できませんでした',{error:result.error,retained:editingPreset?'入力した名称はそのまま残っています':'保存済みのプリセットは変更していません',action:editingPreset?'ページを閉じずに空き容量・保存設定を確認し、もう一度確定してください':'「エクスポート」からユーザープリセットJSONを保存し、空き容量・保存設定を確認してください'});
+   return false;
+  }
+  try{render();renderManager();syncPresetHistory()}
+  catch(error){console.warn('Preset presentation failed',error);notifyFailure('プリセットは保存済みですが、表示を更新できませんでした',{error})}
+  return true;
+ }
+ function save(next,options){window.BolxivSaveStatus.set('presets','保存中…');return presentPresetSave(performPresetSave(next,options))}
+ function captureSyncInstallState(){return {presets,history:presetHistory.slice(),future:presetFuture.slice()}}
+ function installForSync(value){
+  if(editingPreset)throw Error('プリセットの名前を確定してください');
+  const result=performPresetSave(value,{record:false});if(result.status==='saved'){presetHistory.length=presetFuture.length=0}return result;
+ }
+ function restoreSyncInstallState(state){
+  const result=performPresetSave(state.presets,{record:false});presets=state.presets;presetHistory.splice(0,presetHistory.length,...state.history);presetFuture.splice(0,presetFuture.length,...state.future);return {...result,recovery:true};
+ }
+ function presentSyncInstall(result){
+  if(result.recovery&&result.status==='failed'){publishEditSaveNotice(result);render();renderManager();syncPresetHistory();return false}
+  if(!presentPresetSave(result))return false;
+  if(activeIcon?.userPresetId&&!presets.some(p=>p.id===activeIcon.userPresetId)){setTapPlacementArmed(false);selectPlacementTool('select')}return true;
+ }
  const historyButtons=[];for(const [id,redo] of [['presetUndo',false],['presetRedo',true]]){const button=document.createElement('button');button.id=id;button.type='button';button.className='btn preset-history content-history-button';button.innerHTML=document.getElementById(redo?'redo':'undo').innerHTML;button.onclick=()=>restorePresetHistory(redo);manage.parentElement.insertBefore(button,document.getElementById('leftRailToggle'));historyButtons.push(button)}
  function syncPresetHistory(){for(const [index,button] of historyButtons.entries()){const entries=index?presetFuture:presetHistory,action=index?'やり直す':'元に戻す';button.disabled=blocked()||!!editingPreset||!entries.length;button.title=entries.length?'プリセット：'+entries.at(-1).label+'を'+action:'プリセットに'+(index?'やり直せる':'元に戻せる')+'操作はありません';button.setAttribute('aria-label',button.title)}}
- function restorePresetHistory(redo=false){if(blocked()||editingPreset)return;const source=redo?presetFuture:presetHistory,target=redo?presetHistory:presetFuture,entry=source.at(-1);if(!entry)return;if(save(JSON.parse(redo?entry.after:entry.before),{record:false})){source.pop();target.push(entry);if(activeIcon?.userPresetId&&!presets.some(item=>item.id===activeIcon.userPresetId)){setTapPlacementArmed(false);selectPlacementTool('select')}syncPresetHistory();notify('プリセットの'+entry.label+'を'+(redo?'やり直しました':'元に戻しました'))}}
+ function performPresetHistoryRestore(redo){
+  const source=redo?presetFuture:presetHistory,target=redo?presetHistory:presetFuture,entry=source.at(-1);
+  if(!entry)return {status:'same'};
+  const result=performPresetSave(JSON.parse(redo?entry.after:entry.before),{record:false});
+  if(result.status==='saved'){source.pop();target.push(entry)}
+  return {...result,entry};
+ }
+ function restorePresetHistory(redo=false){
+  if(blocked()||editingPreset||!(redo?presetFuture:presetHistory).length)return;
+  window.BolxivSaveStatus.set('presets','保存中…');
+  const result=performPresetHistoryRestore(redo);
+  if(presentPresetSave(result)){
+   if(activeIcon?.userPresetId&&!presets.some(item=>item.id===activeIcon.userPresetId)){setTapPlacementArmed(false);selectPlacementTool('select')}
+   notify('プリセットの'+result.entry.label+'を'+(redo?'やり直しました':'元に戻しました'));
+  }
+ }
+
 
  function show(anchor,actions,point=null){close();menu._opener=anchor;menu.replaceChildren();for(const [label,action,disabled=false] of actions){menu.append(createMenuAction({label,disabled,destructive:label==='削除',shortcut:label==='名前変更'?'F2':null,onInvoke(){close();action()}}))}addPhoneMenuClose(menu,close);const r=point||anchor.getBoundingClientRect();setMenuOpen(menu,true);menu.style.left=Math.max(4,Math.min(r.left,innerWidth-menu.offsetWidth-4))+'px';menu.style.top=Math.max(4,Math.min(r.bottom+4,innerHeight-menu.offsetHeight-4))+'px';menu.querySelector('button:not(:disabled)')?.focus()}
  bindMenuOutsideDismiss({menu,inside:[manage],eventRoot:window,onDismiss:()=>close()});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopImmediatePropagation();const origin=menu._opener;close();(origin?.closest('.preset-manager-row')||origin)?.focus({preventScroll:true})}},true);
@@ -1307,7 +1352,7 @@ const userPresetLibrary=(()=>{
  }
  function deletePreset(id){if(blocked())return;if(editingPreset&&!editingPreset.finish())return;if(activeIcon?.userPresetId===id){setTapPlacementArmed(false);selectPlacementTool('select')}save(presets.filter(preset=>preset.id!==id))}
  function registerSelection(onFinish=null,asSvg=false){  if(blocked())return;const originals=current().filter(o=>selectedIds.includes(o.id));if(selectionHasImportedImages(originals)){notify('画像を含む選択はプリセットに登録できません');return}const reuseSvg=asSvg&&originals.length===1&&originals[0].type==='icon'&&originals[0].svgPreset===true;if(originals.length<2&&!reuseSvg)return;const items=asSvg&&!reuseSvg?[createSvgPresetItem(originals)]:JSON.parse(JSON.stringify(originals));if(reuseSvg)items[0].visible=true;for(const item of items){if(item.imageId){item.src=objectImageSource(item);delete item.imageId}delete item.id}
-  if(editingPreset&&!editingPreset.finish())return;const name=reuseSvg?objectTitle(originals[0]).slice(0,80):selectedObjectGroup().length?objectGroupName(originals):'新しいプリセット',id=createObjectId();for(const item of items){item.locked=false;if(!item.svgPreset){item.objectGroupId=id;item.objectGroupName=name}else{delete item.objectGroupId;delete item.objectGroupName}delete item.objectGroupRotationOwner;delete item.objectGroupPlacementRotation;delete item.objectGroupOrientationRotation}const preset={id,name,items};presetDraft=preset;renderManager();renamePreset(preset,true,onFinish);
+  if(editingPreset&&!editingPreset.finish())return;const name=reuseSvg?objectTitle(originals[0]).slice(0,80):selectedObjectGroup().length?objectGroupName(originals):'新しいプリセット',id=createObjectId();const preset=preparePresetRecord(id,name,items);presetDraft=preset;renderManager();renamePreset(preset,true,onFinish);
  }
 
  const materialCategories=document.createElement('div');materialCategories.className='material-categories-scroll';const materialHost=document.querySelector('.left');for(const child of [...materialHost.children])if(!child.matches('.material-heading,.object-pane-actions,.phone-material-category-tabs'))materialCategories.append(child);materialHost.append(materialCategories);const syncMaterialScrollInset=()=>{const style=getComputedStyle(materialHost),padding=parseFloat(style.paddingRight)||0,gutter=materialHost.offsetWidth-materialHost.clientWidth-(parseFloat(style.borderLeftWidth)||0)-(parseFloat(style.borderRightWidth)||0);materialHost.style.setProperty('--material-scroll-inset',padding+'px');materialHost.style.setProperty('--material-scroll-outset',(padding+gutter)+'px')};new ResizeObserver(syncMaterialScrollInset).observe(materialHost);syncMaterialScrollInset();
@@ -1319,7 +1364,7 @@ const userPresetLibrary=(()=>{
  manager.querySelector('#registerUserPreset').onclick=()=>registerSelection();
  manager.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(editingPreset)editingPreset.finish(true);else closeManager()}});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!manager.hidden&&!event.defaultPrevented){event.preventDefault();if(editingPreset)editingPreset.finish(true);else closeManager()}});
- function movePreset(id,targetId,after=false){if(blocked()||editingPreset||id===targetId)return;const next=presets.slice(),from=next.findIndex(item=>item.id===id);if(from<0)return;const [item]=next.splice(from,1),at=next.findIndex(item=>item.id===targetId);if(at<0)return;next.splice(at+(after?1:0),0,item);save(next)}
+ function movePreset(id,targetId,after=false){if(blocked()||editingPreset)return;const next=planPresetReorder(presets,id,targetId,after);if(next)save(next)}
  // Native drag images are flat rows, never a live transformed thumbnail tree.
  manager._createNativeDragImage=row=>{
   const bitmap=dragImage(row.dataset.presetId);if(!bitmap)return null;
@@ -1339,9 +1384,17 @@ const userPresetLibrary=(()=>{
  let reopenManager=false;manage.addEventListener('pointerdown',()=>{reopenManager=matchMedia('(min-width:851px)').matches&&!materialPane.matches('.pinned,.palette-hover-open,:focus-within')},true);
  manage.onclick=event=>{event.stopPropagation();if(reopenManager){reopenManager=false;manage.focus({preventScroll:true});return}if(manager.hidden)openManager();else closeManager()};
 
- function place(id,x,y){if(blocked())return;const preset=presets.find(p=>p.id===id);if(!preset)return;const items=cloneConnectedObjects(preset.items),cx=(Math.min(...items.map(o=>o.x))+Math.max(...items.map(o=>o.x)))/2,cy=(Math.min(...items.map(o=>o.y))+Math.max(...items.map(o=>o.y)))/2;
-  for(const item of items){item.x+=x-cx;item.y+=y-cy;if(item.objectGroupId)item.objectGroupName=preset.name;if(item.svgPreset)item.svgPresetName=preset.name;if(item.type==='icon'&&item.src?.startsWith('data:image/')){item.imageId=boardImageLibrary.register(item.src);delete item.src}}remapCopiedObjectGroups(items);snapshot();current().push(...items);individualGroupSelection=null;selectedIds=items.map(o=>o.id);selected=selectedIds[0];setTapPlacementArmed(false);selectPlacementTool('select');hideTouchPlacementPreview();renderAndSave();closePaletteAfterPlacement();
+ function place(id,x,y){
+  if(blocked())return;
+  const preset=presets.find(p=>p.id===id);if(!preset)return;
+  const items=planPresetPlacement(preset,x,y);
+  for(const item of items)if(item.type==='icon'&&item.src?.startsWith('data:image/')){item.imageId=boardImageLibrary.register(item.src);delete item.src}
+  const result=performLayoutObjectInsert(items,{selectFirst:true,clearIndividual:true});
+  publishEditSaveNotice(result);
+  setTapPlacementArmed(false);selectPlacementTool('select');hideTouchPlacementPreview();
+  presentLayoutStructureChange({...result,saveNotice:undefined});closePaletteAfterPlacement();
  }
+
  function syncManagerControls(){syncPresetHistory();if(manager.hidden)return;manager.querySelector('#registerUserPreset').disabled=selectionHasImportedImages()||!!editingPreset||blocked()||current().filter(o=>selectedIds.includes(o.id)).length<2;manager.querySelector('.preset-manager-hint').textContent=selectionHasImportedImages()?'画像を含む選択は登録できません':'2個以上選択して登録';manager.querySelector('.preset-manager-hint').hidden=!manager.querySelector('#registerUserPreset').disabled;for(const button of manager.querySelectorAll('[data-preset-action]'))button.disabled=blocked()}
  new MutationObserver(syncManagerControls).observe(document.body,{attributes:true,attributeFilter:['class']});
  const beforeManagerInspector=renderInspector;renderInspector=function(){const result=beforeManagerInspector.apply(this,arguments);syncManagerControls();return result};const beforeManagerSelection=renderSelectionOnly;renderSelectionOnly=function(){const result=beforeManagerSelection.apply(this,arguments);syncManagerControls();return result};
@@ -1387,7 +1440,7 @@ const userPresetLibrary=(()=>{
  function confirmPresetReplace(count){return new Promise(resolve=>{presetReplaceDialog.querySelector('[data-preset-import-summary]').textContent='現在のユーザープリセット（'+presets.length+'件）を、読み込んだデータ（'+count+'件）に置き換えます。';let done=false;const finish=accepted=>{if(done)return;done=true;presetReplaceDialog.oncancel=null;presetReplaceDialog.onclose=null;presetReplaceDialog.close();resolve(accepted)};presetReplaceDialog.querySelector('[data-preset-import-cancel]').onclick=()=>finish(false);presetReplaceDialog.querySelector('[data-preset-import-confirm]').onclick=()=>finish(true);presetReplaceDialog.oncancel=event=>{event.preventDefault();finish(false)};presetReplaceDialog.onclose=()=>finish(false);presetReplaceDialog.showModal()})}
  function choosePresetImport(mode){if(blocked()||editingPreset){notify('編集モードで名前入力を終えてから読み込んでください');return}presetImportMode=mode==='replace'?'replace':'append';presetImportInput.value='';presetImportInput.click()}
  presetImportInput.onchange=async()=>{const file=presetImportInput.files[0],mode=presetImportMode;if(!file)return;try{const imported=await withDesktopDisplayBusy(async()=>parsePresetFile(await file.text()));if(mode==='replace'&&!await confirmPresetReplace(imported.length))return;if(blocked()||editingPreset)throw new Error('編集モードで名前入力を終えてから読み込んでください');if(mode==='append'&&!imported.length){notify('追加するプリセットがありません');return}if(save(mode==='append'?[...presets,...imported]:imported,{label:mode==='append'?'追加読み込み':'全置き換え'})){if(activeIcon?.userPresetId&&!presets.some(preset=>preset.id===activeIcon.userPresetId)){setTapPlacementArmed(false);selectPlacementTool('select')}importedPresetToReveal=imported[0]?.id||null;requestAnimationFrame(revealImportedPreset);notify((mode==='append'?imported.length+'件のユーザープリセットを追加しました':'ユーザープリセットを'+imported.length+'件に置き換えました')+(imported[0]?'（先頭：「'+imported[0].name+'」）':''))}}catch(error){console.error('Preset import failed',error);notifyFailure('ユーザープリセットを読み込めませんでした',{error,retained:'保存済みのプリセットは変更していません',action:'ユーザープリセット用JSONを選び直してください。コンテンツ用JSONはコンテンツの読み込み項目を選んでください'})}finally{presetImportInput.value=''}};
- document.addEventListener('board-view-mode-changed',()=>{render();syncPresetHistory()});document.addEventListener('keydown',event=>{if(manager.hidden||editingPreset||!materialPane.contains(event.target)||event.target.closest('input,textarea,[contenteditable="true"]')||!(event.ctrlKey||event.metaKey))return;const key=event.key.toLowerCase();if(key==='z'||key==='y'){event.preventDefault();event.stopImmediatePropagation();restorePresetHistory(key==='y'||event.shiftKey)}},true);render();syncPresetHistory();return {syncReady:()=>!editingPreset,syncPayload:presetSyncPayload,prepareSync(value){parsePresetFile(JSON.stringify(value));const ids=new Set();for(const p of value.presets)if(typeof p.id!=='string'||ids.has(p.id))throw Error('プリセットのIDが不正です');else ids.add(p.id);return JSON.parse(JSON.stringify(value.presets))},replaceForSync(value){if(editingPreset)throw new Error('プリセットの名前を確定してください');if(!save(value,{record:false}))throw new Error('プリセットの保存に失敗しました');presetHistory.length=presetFuture.length=0;if(activeIcon?.userPresetId&&!presets.some(p=>p.id===activeIcon.userPresetId)){setTapPlacementArmed(false);selectPlacementTool('select')}syncPresetHistory()},dragImage,place,exportAll:exportPresets,chooseImport:choosePresetImport,registerSelection:(asSvg=false)=>{if(selectionHasImportedImages()){notify('画像を含む選択はプリセットに登録できません');return}const originals=current().filter(o=>selectedIds.includes(o.id));if(blocked()||(originals.length<2&&!(asSvg&&originals.length===1&&originals[0].type==='icon'&&originals[0].svgPreset===true)))return;const layout=document.querySelector('.layout'),phone=matchMedia('(max-width:850px)').matches,wasManaging=!manager.hidden,wasOpen=phone?layout.classList.contains('phone-materials-open'):materialPane.matches('.pinned,.palette-hover-open,:focus-within'),scroll=wasManaging?manager.scrollTop:materialCategories.scrollTop;const restore=()=>{if(!wasManaging)closeManager();if(wasManaging)manager.scrollTop=scroll;else materialCategories.scrollTop=scroll;if(!wasOpen){if(materialPane.contains(document.activeElement))document.activeElement.blur();materialPane.dispatchEvent(new Event('reset-material-hover'));if(phone)document.dispatchEvent(new Event('close-material-pane'))}else if(!phone)manage.focus({preventScroll:true})};if(matchMedia('(max-width:850px)').matches&&!document.querySelector('.layout').classList.contains('phone-materials-open'))document.querySelector('.phone-material-pin')?.click();manage.focus({preventScroll:true});openManager();try{registerSelection(restore,asSvg)}catch(error){restore();notifyFailure('SVG画像を登録できませんでした',{error})}},thumbnail:id=>{const p=presets.find(p=>p.id===id);return p?liveThumbnail(p.items):null}};
+ document.addEventListener('board-view-mode-changed',()=>{render();syncPresetHistory()});document.addEventListener('keydown',event=>{if(manager.hidden||editingPreset||!materialPane.contains(event.target)||event.target.closest('input,textarea,[contenteditable="true"]')||!(event.ctrlKey||event.metaKey))return;const key=event.key.toLowerCase();if(key==='z'||key==='y'){event.preventDefault();event.stopImmediatePropagation();restorePresetHistory(key==='y'||event.shiftKey)}},true);render();syncPresetHistory();return {syncReady:()=>!editingPreset,syncPayload:presetSyncPayload,prepareSync(value){parsePresetFile(JSON.stringify(value));const ids=new Set();for(const p of value.presets)if(typeof p.id!=='string'||ids.has(p.id))throw Error('プリセットのIDが不正です');else ids.add(p.id);return JSON.parse(JSON.stringify(value.presets))},captureSyncInstallState,installForSync,restoreSyncInstallState,presentSyncInstall,replaceForSync(value){const result=installForSync(value);if(!presentSyncInstall(result))throw new Error('プリセットの保存に失敗しました')},dragImage,place,exportAll:exportPresets,chooseImport:choosePresetImport,registerSelection:(asSvg=false)=>{if(selectionHasImportedImages()){notify('画像を含む選択はプリセットに登録できません');return}const originals=current().filter(o=>selectedIds.includes(o.id));if(blocked()||(originals.length<2&&!(asSvg&&originals.length===1&&originals[0].type==='icon'&&originals[0].svgPreset===true)))return;const layout=document.querySelector('.layout'),phone=matchMedia('(max-width:850px)').matches,wasManaging=!manager.hidden,wasOpen=phone?layout.classList.contains('phone-materials-open'):materialPane.matches('.pinned,.palette-hover-open,:focus-within'),scroll=wasManaging?manager.scrollTop:materialCategories.scrollTop;const restore=()=>{if(!wasManaging)closeManager();if(wasManaging)manager.scrollTop=scroll;else materialCategories.scrollTop=scroll;if(!wasOpen){if(materialPane.contains(document.activeElement))document.activeElement.blur();materialPane.dispatchEvent(new Event('reset-material-hover'));if(phone)document.dispatchEvent(new Event('close-material-pane'))}else if(!phone)manage.focus({preventScroll:true})};if(matchMedia('(max-width:850px)').matches&&!document.querySelector('.layout').classList.contains('phone-materials-open'))document.querySelector('.phone-material-pin')?.click();manage.focus({preventScroll:true});openManager();try{registerSelection(restore,asSvg)}catch(error){restore();notifyFailure('SVG画像を登録できませんでした',{error})}},thumbnail:id=>{const p=presets.find(p=>p.id===id);return p?liveThumbnail(p.items):null}};
 })();
 // Desktop keeps history/save status together and the mode next to the menu.
 (function placeDesktopModeBesideMenu(){
@@ -1429,7 +1482,7 @@ const userPresetLibrary=(()=>{
  const previousOpen=openObjectContextMenu;openObjectContextMenu=function(...args){close();previousOpen(...args);const objects=items();copyStyle.disabled=blocked()||objects.length!==1;pasteStyle.disabled=blocked()||!compatible(objects)};
  const previousClose=closeObjectContextMenu;closeObjectContextMenu=function(){close();previousClose()};
  copyStyle.onclick=()=>{const objects=items();if(blocked()||objects.length!==1)return;const o=objects[0];clipboard={kind:kind(o),values:Object.fromEntries(fields.filter(k=>Object.hasOwn(o,k)).map(k=>[k,o[k]]))};closeObjectContextMenu();notify('見た目をコピーしました')};
- pasteStyle.onclick=()=>{const objects=items();if(blocked()||!compatible(objects))return;const updates=objects.map(o=>{const next={...o};for(const key of fields){if(Object.hasOwn(clipboard.values,key))next[key]=clipboard.values[key];else delete next[key]}if(o.type==='image'){next.height=o.height*next.width/o.width}return next});closeObjectContextMenu();if(updates.every((o,i)=>JSON.stringify(o)===JSON.stringify(objects[i]))){notify('見た目はすでに同じ設定です');return}recordHistory();objects.forEach((o,i)=>{for(const key of fields){if(Object.hasOwn(updates[i],key))o[key]=updates[i][key];else delete o[key]}});renderAndSave();notify(objects.length+'個のオブジェクトに見た目を貼り付けました')};
+ pasteStyle.onclick=()=>{const objects=items();if(blocked()||!compatible(objects))return;const target=objectPropertyTarget(objects,currentBoardContext(),{explicit:true});closeObjectContextMenu();const result=performObjectPropertyChange(target,objectAppearancePatch,{fields,values:clipboard.values});if(result.status==='same'){notify('見た目はすでに同じ設定です');return}presentDirectObjectPropertyChange(result);if(result.status==='changed')notify(objects.length+'個のオブジェクトに見た目を貼り付けました')};
 })();
 
 // Show only keyboard shortcuts implemented for the normal object menu.

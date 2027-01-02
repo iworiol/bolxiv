@@ -53,7 +53,7 @@ function requestSequenceGroupMode(context,mode){
  if(context.board!==data||context.page!==current()||boardReadOnly||phaseComparisonActive())return;const members=current().filter(o=>o.objectGroupId===context.groupId);if(!members.length)return;
  const unified=members.some(o=>o.sequenceUnified),next=mode==='unified'||mode==='excluded'&&unified;if(next&&sequenceGroupConnectionError(members)){notify(sequenceGroupConnectionError(members));return}
  let plan;try{plan=Bolxiv.motion.prepareGroupMode(members,next)}catch(error){notify(error.message);return}
- const apply=()=>{if(context.board!==data||context.page!==current()||boardReadOnly||phaseComparisonActive())return;recordHistory();const id=members.find(o=>o.sequenceGroupId)?.sequenceGroupId||'unified-'+createObjectId();for(const item of members){item.sequenceExcluded=mode==='excluded';if(next){item.sequenceUnified=true;item.sequenceGroupId=id}else{delete item.sequenceUnified;delete item.sequenceGroupId}}plan.apply();resetSequenceObjectViews();renderAndSave()};
+ const apply=()=>presentLayoutStructureChange(performLayoutSequenceGroupMode(context,members,mode,next,plan));
  if(!plan.hasData){apply();return}
  if(!sequenceGroupModeConfirmation)sequenceGroupModeConfirmation=createConfirmationView({id:'sequenceGroupModeDialog',messageId:'sequenceGroupModeMessage',cancelId:'sequenceGroupModeCancel',confirmId:'sequenceGroupModeConfirm',autofocus:true,captureEscape:true,onConfirm:fn=>fn()});
  const dialog=sequenceGroupModeConfirmation;dialog.dialog.querySelector('#sequenceGroupModeConfirm').textContent=next?'削除して一体化':'削除して解除';dialog.show('このグループに設定されたシーケンスを削除して、'+(next?'一体扱いに変更':'一体扱いを解除')+'しますか？ レイアウトの配置は維持されます。',apply);
