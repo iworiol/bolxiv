@@ -58,7 +58,7 @@
  properties.insertAdjacentHTML('beforeend','<section class="guide-shape-group" aria-label="色と濃さ"><label class="field-guide-check"><input id="guideShapeUseCommon" type="checkbox" checked> 共通設定を使用</label><div class="field"><label>線の色</label><div id="guideShapeColorControl"></div></div>'+propertyNumberFieldMarkup({label:'線の濃さ',rangeId:'guideShapeOpacityRange',numberId:'guideShapeOpacity',valueId:'guideShapeOpacityValue',value:50,unit:'%',min:0,max:100,linkLabel:true,valueTag:'output'})+'</section>');
  const useCommon=properties.querySelector('#guideShapeUseCommon'),shapeColor=properties.querySelector('#guideShapeColorControl'),opacityRange=properties.querySelector('#guideShapeOpacityRange'),opacityNumber=properties.querySelector('#guideShapeOpacity');
  useCommon.onchange=()=>{const shape=currentShape();if(!shape||useCommon.disabled)return;closeColorPopovers();const value=currentGuide();transact(()=>changeShape({appearance:useCommon.checked?undefined:{color:value.color,opacity:value.opacity}}))};
- bindPropertyEditSession([opacityRange,opacityNumber],{onInput:input=>{const shape=currentShape();if(!shape?.appearance||input.disabled||!input.value.trim()||!Number.isFinite(Number(input.value)))return;const opacity=Math.max(0,Math.min(100,Math.round(Number(input.value))));if(opacity===shape.appearance.opacity)return;if(session&&(session.shape!==shape.id||session.key!=='appearanceOpacity'))endSession();if(!session){recordHistory();session={board:data,page:data.page,shape:shape.id,key:'appearanceOpacity'}}changeShape({appearance:{...shape.appearance,opacity}});save()},onFinish:()=>{endSession();sync()}});
+ bindPropertyEditSession([opacityRange,opacityNumber],{onInput:input=>{const shape=currentShape();if(!shape?.appearance||input.disabled||!input.value.trim()||!Number.isFinite(Number(input.value)))return;const opacity=Math.max(0,Math.min(100,Math.round(Number(input.value))));if(opacity===shape.appearance.opacity)return;if(session&&(session.shape!==shape.id||session.key!=='appearanceOpacity'))endSession();if(!session){recordHistory();session={board:data,page:data.page,shape:shape.id,key:'appearanceOpacity'}}changeShape({appearance:{...shape.appearance,opacity}})},onFinish:()=>{endSession();sync()}});
  function setShapeAppearanceColor(value,id){const shape=currentShape();if(!shape?.appearance||shape.id!==id||selectedGuides().length!==1||!/^#[0-9a-f]{6}$/i.test(value))return;transact(()=>changeShape({appearance:{...shape.appearance,color:value.toLowerCase()}}))}
  const shapeFill=properties.querySelector('#guideShapeFill');shapeFill.onchange=()=>{const shape=currentShape();if(!shape||shape.type==='line')return;transact(()=>changeShape({fill:shapeFill.value==='solid'?'solid':shapeFill.value==='thin'}))};
  const groupActions=document.createElement('div');groupActions.className='guide-group-actions';groupActions.hidden=true;properties.before(groupActions);
@@ -88,7 +88,7 @@
  function finishGuideMemberEdit(){const id=shapeId;endSession();selectGuides([id]);drawOverlay();sync()}
  function guideBounds(s){const a=s.rotation*Math.PI/180,w=Math.abs(Math.cos(a))*s.width+Math.abs(Math.sin(a))*s.height,h=Math.abs(Math.sin(a))*s.width+Math.abs(Math.cos(a))*s.height;return {left:s.x-w/2,right:s.x+w/2,top:s.y-h/2,bottom:s.y+h/2}}
  function selectionShape(items){if(items.length===1)return items[0];const bounds=items.map(guideBounds),left=Math.min(...bounds.map(b=>b.left)),right=Math.max(...bounds.map(b=>b.right)),top=Math.min(...bounds.map(b=>b.top)),bottom=Math.max(...bounds.map(b=>b.bottom));return {id:'selection',type:'group',x:(left+right)/2,y:(top+bottom)/2,width:right-left,height:bottom-top,rotation:0}}
- function changeShapes(patches){const value=currentGuide(),map=new Map(patches.map(item=>[item.id,item]));value.shapes=value.shapes.map(shape=>map.has(shape.id)?{...shape,...map.get(shape.id)}:shape);data.pageFieldGuides[data.page]=fieldGuides({pageFieldGuides:[value]},0);const shapes=currentGuide().shapes.filter(shape=>map.has(shape.id)),appearanceChanged=patches.some(patch=>Object.hasOwn(patch,'appearance'));if(appearanceChanged||!updateFieldGuideShapes(shapes))renderFieldGuides();updateArtwork(false,appearanceChanged?null:shapes);if(gesture?.recorded&&!appearanceChanged)syncGuideGeometryInputs();else sync();return true}
+ function changeShapes(patches){const value=currentGuide(),map=new Map(patches.map(item=>[item.id,item]));value.shapes=value.shapes.map(shape=>map.has(shape.id)?{...shape,...map.get(shape.id)}:shape);data.pageFieldGuides[data.page]=fieldGuides({pageFieldGuides:[value]},0);if(!gesture)presentFieldEditorDraft(commitFieldEditorDraft());const shapes=currentGuide().shapes.filter(shape=>map.has(shape.id)),appearanceChanged=patches.some(patch=>Object.hasOwn(patch,'appearance'));if(appearanceChanged||!updateFieldGuideShapes(shapes))renderFieldGuides();updateArtwork(false,appearanceChanged?null:shapes);if(gesture?.recorded&&!appearanceChanged)syncGuideGeometryInputs();else sync();return true}
  function allowed(){return !boardReadOnly&&!phaseComparisonActive()&&!data.activePhaseGroup&&!window.Bolxiv?.pngPreview?.active&&(window.Bolxiv?.phaseMasters?.active||activeBoardShape()!=='none')}
  function finishEdit(){if(!dialog.open)return;const next=JSON.stringify(currentGuide());if(next!==lastCommitted){commitPendingHistory();lastCommitted=next}sync()}
  function refreshFieldArtwork(){
@@ -138,7 +138,7 @@
   if(!desktopEditor.matches)handle('move',0,0,'move-handle','ドラッグで移動').innerHTML=moveHandleMarkup();
  }
  function changeShape(patch){return changeShapes([{...patch,id:shapeId}])}
- function transact(change){if(window.Bolxiv?.phaseMasters?.locked)return;if(!dialog.open||!allowed())return;endSession();recordHistory();const locallyUpdated=change()===true;if(!locallyUpdated)renderFieldGuides();save();finishEdit();if(!locallyUpdated){updateArtwork();sync()}}
+ function transact(change){if(window.Bolxiv?.phaseMasters?.locked)return;if(!dialog.open||!allowed())return;endSession();recordHistory();const locallyUpdated=change()===true;presentFieldEditorDraft(commitFieldEditorDraft());if(!locallyUpdated)renderFieldGuides();finishEdit();if(!locallyUpdated){updateArtwork();sync()}}
  function duplicateShape(){const shapes=selectedGuides();if(!shapes.length)return;pasteGuides(shapes)}
  function copyGuides(){const shapes=selectedGuides();if(!shapes.length)return;guideClipboard=JSON.parse(JSON.stringify(shapes));notify(shapes.length+'個のガイドをコピーしました')}
  function pasteGuides(shapes=guideClipboard){if(!shapes.length||currentGuide().shapes.length+shapes.length>500)return;transact(()=>{const value=currentGuide(),dx=Math.min(12,640-Math.max(...shapes.map(s=>s.x))),dy=Math.min(12,640-Math.max(...shapes.map(s=>s.y))),copies=remapCopiedObjectGroups(shapes.map(shape=>({...shape,id:createObjectId(),x:shape.x+dx,y:shape.y+dy})));value.shapes.push(...copies);data.pageFieldGuides[data.page]=fieldGuides({pageFieldGuides:[value]},0);selectGuides(copies.map(shape=>shape.id))})}
@@ -189,7 +189,7 @@
 
  }
  function placeGuide(type,position){if(!['line','circle','rect','triangle','diamond'].includes(type)||!allowed()||currentGuide().shapes.length>=500)return;transact(()=>{const defaults=createPlacementObject({type:type==='line'?'segment':type==='rect'?'line':'circle'},50,50),value=currentGuide();shapeId=createObjectId();selectGuides([shapeId]);value.shapes.push({id:shapeId,type,x:position.x,y:position.y,width:defaults.width,height:type==='line'?1:defaults.height,rotation:0});data.pageFieldGuides[data.page]=value;activeTool='select'})}
- function finishPointer(event,cancel=false){const g=gesture;if(!g||event.pointerId!==g.id)return;clearTimeout(g.pressTimer);event.preventDefault();event.stopPropagation();if(!cancel)movePointer(event);gesture=null;if(overlay.hasPointerCapture(g.id))overlay.releasePointerCapture(g.id);if(cancel){g.board.pageFieldGuides[g.page]=JSON.parse(g.before);if(g.board===data){pendingHistoryState=null;pendingHistoryOwner=null;if(g.history){history=g.history;future=g.future}}if(g.originalIds){individualGuideGroup=g.individualGroup||null;selectGuides(g.originalIds,!!individualGuideGroup)}renderFieldGuides()}else if(g.action==='place'){placeGuide(g.type,point(event));return}else if(g.action==='marquee'){const a=g.start,b=g.position||a,left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y),ids=currentGuide().shapes.filter(s=>{const r=guideBounds(s);return r.left>=left&&r.right<=right&&r.top>=top&&r.bottom<=bottom}).map(s=>s.id);selectGuides([...new Set([...g.initialIds,...ids])])}else if(g.recorded){save();finishEdit()}else if(g.memberOnClick){editGuideMember(g.memberOnClick);return}updateArtwork();sync()}
+ function finishPointer(event,cancel=false){const g=gesture;if(!g||event.pointerId!==g.id)return;clearTimeout(g.pressTimer);event.preventDefault();event.stopPropagation();if(!cancel)movePointer(event);gesture=null;if(overlay.hasPointerCapture(g.id))overlay.releasePointerCapture(g.id);if(cancel){g.board.pageFieldGuides[g.page]=JSON.parse(g.before);if(g.board===data){pendingHistoryState=null;pendingHistoryOwner=null;if(g.history){history=g.history;future=g.future}}if(g.originalIds){individualGuideGroup=g.individualGroup||null;selectGuides(g.originalIds,!!individualGuideGroup)}renderFieldGuides()}else if(g.action==='place'){placeGuide(g.type,point(event));return}else if(g.action==='marquee'){const a=g.start,b=g.position||a,left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y),ids=currentGuide().shapes.filter(s=>{const r=guideBounds(s);return r.left>=left&&r.right<=right&&r.top>=top&&r.bottom<=bottom}).map(s=>s.id);selectGuides([...new Set([...g.initialIds,...ids])])}else if(g.recorded){presentFieldEditorDraft(commitFieldEditorDraft());finishEdit()}else if(g.memberOnClick){editGuideMember(g.memberOnClick);return}updateArtwork();sync()}
  function cancelPointer(){if(gesture)finishPointer({pointerId:gesture.id,preventDefault(){},stopPropagation(){}},true)}
  function openEditor(){
   if(dialog.open||!allowed())return;commitPendingHistory();closeColorPopovers();drag=null;setTapPlacementArmed(false);owner=data;ownerPage=data.page;ownerContent=activeContent;lastCommitted=JSON.stringify(currentGuide());selectGuides([]);activeTool='select';guideZoom=Math.max(5,Math.min(200,boardDisplayZoom));
@@ -216,7 +216,7 @@
   button.addEventListener('pointerup',event=>{const g=paletteGesture;if(!g||g.id!==event.pointerId){setTimeout(()=>suppress=false,0);return}const held=!!g.preview;cancelPalette();if(held){suppress=true;setTimeout(()=>suppress=false,0);event.preventDefault();const r=overlay.getBoundingClientRect(),x=event.clientX,y=event.clientY-96;if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)placeGuide(g.type,point({clientX:x,clientY:y}))}});button.addEventListener('pointercancel',cancelPalette);button.addEventListener('touchmove',event=>{if(paletteGesture?.preview&&event.cancelable)event.preventDefault()},{passive:false});
  }
  for(const type of ['dragover','drop'])overlay.addEventListener(type,event=>{if(!event.dataTransfer?.types.includes('application/x-bolxiv-guide'))return;event.preventDefault();event.stopPropagation();if(type==='drop')placeGuide(event.dataTransfer.getData('application/x-bolxiv-guide'),point(event))});
- bindPropertyEditSession(properties.querySelectorAll('input[data-guide-shape-key]'),{onInput:input=>{const shape=currentShape(),key=input.dataset.guideShapeKey;if(!shape||input.disabled||!input.value.trim()||!Number.isFinite(Number(input.value)))return;const value=Math.max(Number(input.min),Math.min(Number(input.max),Math.round(Number(input.value))));if(value===Math.round(shape[key]))return;if(session&&(session.shape!==shape.id||session.key!==key))endSession();if(!session){recordHistory();session={board:data,page:data.page,shape:shape.id,key}}changeShape({[key]:value});save()},onFinish:()=>{endSession();sync()}});
+ bindPropertyEditSession(properties.querySelectorAll('input[data-guide-shape-key]'),{onInput:input=>{const shape=currentShape(),key=input.dataset.guideShapeKey;if(!shape||input.disabled||!input.value.trim()||!Number.isFinite(Number(input.value)))return;const value=Math.max(Number(input.min),Math.min(Number(input.max),Math.round(Number(input.value))));if(value===Math.round(shape[key]))return;if(session&&(session.shape!==shape.id||session.key!==key))endSession();if(!session){recordHistory();session={board:data,page:data.page,shape:shape.id,key}}changeShape({[key]:value})},onFinish:()=>{endSession();sync()}});
  // Capture before normal canvas gestures and document shortcuts can see these events.
  // Keep document capture listeners (outside-menu dismissal) running while blocking canvas handlers below.
  document.addEventListener('pointerdown',event=>{
@@ -295,7 +295,7 @@
    const next=fieldGuides({pageFieldGuides:[{...before,...patch}]},0);
    if(JSON.stringify(next)===JSON.stringify(before))return;
    if(!session||session.board!==data||session.page!==data.page){recordHistory();session={board:data,page:data.page}}
-   data.pageFieldGuides[data.page]=next;renderFieldGuides();save();updateArtwork();sync();
+   data.pageFieldGuides[data.page]=next;presentFieldEditorDraft(commitFieldEditorDraft());renderFieldGuides();updateArtwork();sync();
    if(input.type==='checkbox')endSession();
   });
   for(const name of ['change','blur','pointercancel'])input.addEventListener(name,()=>{if(name==='change'&&['fieldRayLength','circleRayLength'].includes(input.dataset.guideKey))input.dispatchEvent(new Event('input',{bubbles:true}));endSession();sync()});
@@ -311,31 +311,7 @@
  const menu=document.createElement('div');menu.id='phaseContentCopyMenu';menu.className='object-context-menu phase-content-copy-menu';setMenuOpen(menu,false);menu.setAttribute('role','menu');menu.setAttribute('aria-label','フェーズの複製先');button.setAttribute('aria-controls',menu.id);document.body.append(menu);
  let sourceBoard=null,sourcePage=null,sourceGroup=null;
  function close(focus=false){setMenuOpen(menu,false,{trigger:button});sourceBoard=null;sourcePage=null;sourceGroup=null;if(focus&&!button.disabled)(button.getClientRects().length?button:original).focus()}
- function copyTo(destination){
-  if(boardReadOnly||phaseComparisonActive()||sourceBoard!==data||destination===data||!contentBoards.includes(destination)){close();return}
-  const selectedGroup=sourceGroup?sourceBoard.phaseGroups?.find(group=>group.id===sourceGroup):null;
-  if(sourceGroup&&(!selectedGroup||data.activePhaseGroup!==sourceGroup)){close();return}
-  if(!sourceGroup&&!sourceBoard.pages[sourcePage]){close();return}
-  const fields=['pageNames','pageNotes','pageColors','pageBoardShapes','pageFieldBackgroundColors','pageFieldImageIds','pageFieldImageTints','pageFieldGuides','pageFieldSizes','pageMasterIds'];
-  const indexes=selectedGroup?sourceBoard.pages.flatMap((_,i)=>sourceBoard.pageGroupIds[i]===sourceGroup?[i]:[]):[sourcePage];
-  const groupId=selectedGroup?createObjectId():null,entries=indexes.map(index=>({index,items:cloneConnectedObjects(sourceBoard.pages[index]),id:'seq-'+createObjectId()}));let copySequence;
-  try{copySequence=window.Bolxiv.motion.preparePhaseCopy(sourceBoard,entries,sourceGroup,groupId)}catch(error){close();notify(error.message);return}
-  const before=JSON.stringify(destination);
-  normalizePhaseGroups(destination);destination.pageFieldGuides=destination.pages.map((_,i)=>fieldGuides(destination,i));destination.pageFieldImageTints=destination.pages.map((_,i)=>fieldImageTint(destination,i));
-  if(selectedGroup){const copied=JSON.parse(JSON.stringify(selectedGroup));copied.id=groupId;copied.position=destination.pages.length;destination.phaseGroups.push(copied)}
-  for(const entry of entries){const index=entry.index;
-   destination.pages.push(entry.items);destination.pageSequenceIds.push(entry.id);
-   for(const key of fields){const value=sourceBoard[key][index];destination[key].push(value&&typeof value==='object'?JSON.parse(JSON.stringify(value)):value)}
-   destination.pageGroupIds.push(groupId);
-  }
-  copySequence();
-  const copiedLabel=selectedGroup?'フェーズグループ':'フェーズ';
-  const historyEntry=contentHistoryStore.get(destination)||{history:[],future:[]};
-  if(!historyEntry.history.length||!sameHistoryState(historyEntry.history.at(-1),before))historyEntry.history.push(before);
-  if(historyEntry.history.length>100)historyEntry.history.shift();historyEntry.future=[];contentHistoryStore.set(destination,historyEntry);
-  const destinationName=destination.title||'名称未設定のコンテンツ';
-  close();save();flushScheduledBoardSave();notify(destinationName+'へ'+copiedLabel+'を複製しました',[destinationName]);
- }
+ function copyTo(destination){if(boardReadOnly||phaseComparisonActive()){close();return}const result=performLayoutPhaseCopyToContent(sourceBoard,sourcePage,sourceGroup,destination);close();if(result.error){notify(result.error);return}if(result.status!=='changed')return;publishEditSaveNotice(result);updateContentSelector();flushScheduledBoardSave();notify(result.message,[result.destinationName])}
  function open(index=data.page,anchor=button,groupId=null){
   if(button.disabled||boardReadOnly||phaseComparisonActive()||(groupId?!data.phaseGroups?.some(group=>group.id===groupId):!Number.isInteger(index)||!data.pages[index]))return;
   closeColorPopovers();closeJsonExportMenu();closeJsonImportMenu();closeHelpMenu();
@@ -395,16 +371,7 @@
 
  function close(focus=false){setMenuOpen(menu,false);if(focus&&targetBoard===data){const index=data.pages.indexOf(targetPhase);list.querySelectorAll('.page-tab')[index]?.focus()}targetBoard=null;targetPhase=null}
  function cancelGesture(){if(gesture){clearTimeout(gesture.timer);gesture.row.draggable=gesture.draggable;gesture=null}}
- function move(from,to){
-  const ownGroup=data.pageGroupIds[from]||null,direction=to>from?1:-1;
-  if((to<0||to>=data.pages.length)&&!ownGroup)return;
-  const targetGroup=data.pageGroupIds[to]||null;
-  const current=data.pages[data.page],selected=selectedPhaseIndexes.map(index=>data.pages[index]);recordHistory();
-  if(ownGroup&&targetGroup!==ownGroup){data.pageGroupIds[from]=null;to=from}
-  else if(!ownGroup&&targetGroup){const group=data.phaseGroups.find(item=>item.id===targetGroup);if(group?.collapsed)to=direction>0?data.pageGroupIds.lastIndexOf(targetGroup):data.pageGroupIds.indexOf(targetGroup);else data.pageGroupIds[from]=targetGroup}
-  for(const key of ['pageGroupIds','pages','pageNames','pageNotes','pageColors','pageBoardShapes','pageFieldBackgroundColors','pageFieldImageIds','pageFieldImageTints','pageFieldGuides','pageFieldSizes','pageMasterIds','pageSequenceIds']){const [value]=data[key].splice(from,1);data[key].splice(to,0,value)}
-  data.page=data.pages.indexOf(current);selectedPhaseIndexes=selected.map(page=>data.pages.indexOf(page));renderAndSave();revealMovedPhase(to);
- }
+ function move(from,to){const result=performLayoutPhaseMenuMove(from,to);presentLayoutStructureChange(result);if(result.status==='changed')revealMovedPhase(result.at)}
  function open(row,x,y,opener=null){
   const index=[...list.querySelectorAll('.page-tab')].indexOf(row);if(index<0||row.classList.contains('renaming'))return;
   setMenuOpen(document.getElementById('phaseContentCopyMenu'),false);document.getElementById('copyPageToContent').setAttribute('aria-expanded','false');
@@ -476,7 +443,7 @@
  function openGesture(next){
   if(gesture!==next||next.opened||data!==next.board||current()!==next.phase||boardReadOnly||phaseComparisonActive()||!next.row.isConnected)return;
   next.opened=true;clearTimeout(next.timer);consumeClick=true;list.setPointerCapture(next.id);
-  if(!selectedIds.includes(next.objectId)){selected=next.objectId;selectedIds=[next.objectId];renderSelectionOnly()}
+  if(!selectedIds.includes(next.objectId)){selected=next.objectId;selectedIds=[next.objectId];presentObjectSelectionChange()}
   closeColorPopovers();closeJsonExportMenu();closeJsonImportMenu();closeHelpMenu();
   for(const id of ['canvasContextMenu','phaseItemMenu','phaseContentCopyMenu']){const other=document.getElementById(id);if(other)setMenuOpen(other,false)}
   openObjectContextMenu(next.objectId,next.x,next.y);
@@ -638,7 +605,7 @@
  const color=settings.querySelector('#fieldImageTintColorControl'),range=settings.querySelector('input[type=range]'),spin=settings.querySelector('input[type=number]'),label=settings.querySelector('#fieldImageTintStrengthValue');let session=null;
  function sync(){settings.hidden=!['image','image4'].includes(activeBoardShape());const tint=fieldImageTint(data,data.page),disabled=boardReadOnly||phaseComparisonActive();if(color.dataset.color!==tint.color){color.innerHTML=colorPickerMarkup('fieldImageTint',tint.color);color.dataset.color=tint.color}color.querySelector('[data-color-trigger]').disabled=disabled;range.disabled=spin.disabled=disabled;range.value=spin.value=tint.strength;label.textContent=tint.strength;if(session&&(session.board!==data||session.page!==data.page))session=null}
  for(const input of [range,spin]){
-  input.addEventListener('input',()=>{if(boardReadOnly||phaseComparisonActive()||!['image','image4'].includes(activeBoardShape())||input.value==='')return;const tint=fieldImageTint(data,data.page),value=Math.max(0,Math.min(100,Math.round(Number(input.value)||0)));if(value===tint.strength)return;if(!session||session.board!==data||session.page!==data.page){recordHistory();session={board:data,page:data.page}}data.pageFieldImageTints[data.page]={...tint,strength:value};range.value=spin.value=value;label.textContent=value;stage.style.setProperty('--field-image-tint-strength',String(value/100));save()});
+  input.addEventListener('input',()=>{if(boardReadOnly||phaseComparisonActive()||!['image','image4'].includes(activeBoardShape())||input.value==='')return;const tint=fieldImageTint(data,data.page),value=Math.max(0,Math.min(100,Math.round(Number(input.value)||0)));if(value===tint.strength)return;if(!session||session.board!==data||session.page!==data.page){recordHistory();session={board:data,page:data.page}}data.pageFieldImageTints[data.page]={...tint,strength:value};const result=presentFieldEditorDraft(commitFieldEditorDraft());range.value=spin.value=value;label.textContent=value;stage.style.setProperty('--field-image-tint-strength',String(value/100));if(result?.status==='changed')window.Bolxiv.phaseMasters.paint()});
   for(const name of ['change','blur'])input.addEventListener(name,()=>{session=null;sync()});
  }
  const previousRender=render;render=function(){previousRender();sync()};new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});sync();
@@ -677,7 +644,7 @@
  const tools=document.querySelector('.phase-heading-actions');
  const add=document.createElement('button');add.type='button';add.id='addPhaseGroup';add.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7V4h7l2 3h9v13H3V7Z"/><path d="M12 10v7M8.5 13.5h7"/></svg>';add.setAttribute('aria-label','フェーズグループを追加');add.title='フェーズグループを追加';tools.append(add);
  function button(text,action){const node=document.createElement('button');node.type='button';node.textContent=text;node.onclick=action;return node}
- function group(){return data.phaseGroups.find(item=>item.id===data.activePhaseGroup)}
+ function group(board=data){return board.phaseGroups.find(item=>item.id===board.activePhaseGroup)}
  // Canvas gestures can cancel the browser's default focus change.
  window.addEventListener('pointerdown',event=>{
   const input=document.activeElement;
@@ -710,15 +677,14 @@
  window.Bolxiv.drawGroupPreview=(target,name,label='フェーズグループ')=>{
   drawGroupArtwork(target);let caption=target.querySelector('.phase-group-caption');if(!caption){caption=document.createElement('p');caption.className='phase-group-caption';for(const part of ['prefix','name','suffix']){const span=document.createElement('span');span.className='phase-group-caption-'+part;caption.append(span)}target.append(caption)}caption.querySelector('.phase-group-caption-prefix').textContent='そう、'+label+'：';caption.querySelector('.phase-group-caption-name').textContent=name;caption.querySelector('.phase-group-caption-suffix').textContent='よ。';caption.title='そう、'+label+'：'+name+'よ。';
  };
- function showGroup(id,keepContentOpen=false){data.activePhaseGroup=id;selectedPhaseIndexes=[];selected=null;selectedIds=[];renderAndSave();if(!boardReadOnly)openGroupProperties();if(!keepContentOpen&&matchMedia('(max-width:850px)').matches&&document.querySelector('.layout').classList.contains('phone-content-open'))document.querySelector('.phone-content-close').click()}
- function selectPage(index,keepContentOpen=false){data.activePhaseGroup=null;selectPhase(index);renderAndSave();if(!keepContentOpen&&matchMedia('(max-width:850px)').matches&&document.querySelector('.layout').classList.contains('phone-content-open'))document.querySelector('.phone-content-close').click()}
- add.onclick=()=>{if(boardReadOnly||phaseComparisonActive())return;commitPendingHistory();const owner=data,before=JSON.parse(JSON.stringify(data)),beforeHistory=history.slice(),beforeFuture=future.slice();recordHistory();const item={id:createObjectId(),name:'新規グループ',note:'',collapsed:false};data.phaseGroups.push(item);openPhaseListForCreation();renderAndSave();renameGroupInList(data.phaseGroups.find(group=>group.id===item.id),()=>{if(data!==owner)return;Object.assign(data,before);history=beforeHistory;future=beforeFuture;pendingHistoryState=null;pendingHistoryOwner=null;renderAndSave()})};
+ function showGroup(id,keepContentOpen=false){phaseDisplayRequest++;const result=performLayoutPhaseGroupSelection(id);if(result.status!=='changed')return;presentLayoutStructureChange(result);if(!boardReadOnly)openGroupProperties();if(!keepContentOpen&&matchMedia('(max-width:850px)').matches&&document.querySelector('.layout').classList.contains('phone-content-open'))document.querySelector('.phone-content-close').click()}
+ add.onclick=()=>{if(boardReadOnly||phaseComparisonActive())return;const result=startLayoutGroupAddition();openPhaseListForCreation(null,{expand:false});presentLayoutStructureChange(result);renameGroupInList(data.phaseGroups.find(group=>group.id===result.addition.id),()=>presentLayoutStructureChange(cancelLayoutGroupAddition(result.addition)))};
  const groupProperties=document.createElement('div');groupProperties.id='phaseGroupProperties';groupProperties.hidden=true;document.getElementById('layoutPropertiesPanel').append(groupProperties);
  function openGroupProperties(){
   if(matchMedia('(max-width:850px)').matches)return;
   const toggle=document.getElementById('toggleLayoutProperties');if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();
  }
- function expandGroupProperties(active){
+ function expandGroupProperties(active,context=currentBoardContext()){
   const heading=document.getElementById('toggleLayoutProperties'),panel=document.getElementById('layoutPropertiesPanel'),section=heading.parentElement;
   const phone=matchMedia('(max-width:850px)').matches;
   // The desktop sidebar owns both the snapshot and restoration of these sections.
@@ -727,9 +693,9 @@
   for(const id of ['toggleLayers','toggleInspector']){
    const button=document.getElementById(id),body=document.getElementById(button.getAttribute('aria-controls'));
    if(active&&!phone){button.setAttribute('aria-expanded','false');body.hidden=true;body.classList.add('hidden');body.style.display='none';button.parentElement.classList.remove('is-open')}
-   button.disabled=!phone&&(active||boardReadOnly||phaseComparisonActive());
+   button.disabled=!phone&&(active||context.readOnly||context.comparing);
   }
-  heading.disabled=!phone&&(active||boardReadOnly||phaseComparisonActive());
+  heading.disabled=!phone&&(active||context.readOnly||context.comparing);
   // Phone selection retains the user's property/note tab and expansion state.
   if(phone)return;
   if(active){
@@ -741,30 +707,30 @@
    if(phone){heading.setAttribute('aria-expanded',previous.expanded);panel.hidden=previous.hidden;panel.classList.toggle('hidden',previous.hiddenClass);panel.style.display=previous.display;section.classList.toggle('is-open',previous.open)}
   }
  }
- function drawOverview(){
-  const item=group();for(const id of ['gridToggle','fieldToggle','clipToggle'])document.getElementById(id).disabled=!!item;overview.hidden=!item;groupProperties.hidden=!item;host.classList.toggle('group-overview-active',!!item);if(document.body.classList.contains('phase-group-selected')!==!!item)document.body.classList.toggle('phase-group-selected',!!item);
-  expandGroupProperties(!!item);
+ function drawOverview(context=currentBoardContext()){
+  const item=group(context.board);for(const id of ['gridToggle','fieldToggle','clipToggle'])document.getElementById(id).disabled=!!item;overview.hidden=!item;groupProperties.hidden=!item;host.classList.toggle('group-overview-active',!!item);if(document.body.classList.contains('phase-group-selected')!==!!item)document.body.classList.toggle('phase-group-selected',!!item);
+  expandGroupProperties(!!item,context);
   document.getElementById('count').hidden=!!item;
   if(item){const heading=document.getElementById('toggleLayers');heading.title='グループを選択中です';heading.setAttribute('aria-label','オブジェクトリスト、グループを選択中です')}
   const phaseListTitle=document.getElementById('toggleBattlePages');if(phaseListTitle.textContent!=='フェーズリスト')phaseListTitle.textContent='フェーズリスト';const propertyTitle=document.getElementById('toggleLayoutProperties');if(propertyTitle.firstChild?.nodeType===3)propertyTitle.firstChild.textContent=item?'グループプロパティ':'フェーズプロパティ';
   const phoneTitle=document.querySelector('.phone-phase-switch-title');if(item&&phoneTitle)phoneTitle.innerHTML='<strong>グループプロパティ</strong>';
   if(!item)return;
-  const selectedLabel=document.getElementById('selectionTitle');selectedLabel.textContent='グループ：'+item.name;selectedLabel.title=selectedLabel.textContent;document.getElementById('clearBtn').disabled=true;for(const id of ['copyPage','copyPageToContent'])document.getElementById(id).disabled=boardReadOnly||phaseComparisonActive();
+  const selectedLabel=document.getElementById('selectionTitle');selectedLabel.textContent='グループ：'+item.name;selectedLabel.title=selectedLabel.textContent;document.getElementById('clearBtn').disabled=true;for(const id of ['copyPage','copyPageToContent'])document.getElementById(id).disabled=context.readOnly||context.comparing;
   window.Bolxiv.drawGroupPreview(overview,item.name);
   if(groupProperties.dataset.group===item.id&&groupProperties.contains(document.activeElement))return;
   groupProperties.dataset.group=item.id;groupProperties.replaceChildren();
-  const nameField=createPropertyTextField({id:'phaseGroupNameInput',label:'グループ名',value:item.name,readOnly:boardReadOnly,maxLength:120,onCommit:(raw,event)=>{if(boardReadOnly)return;const value=raw.trim()||'新規グループ';event.target.value=value;if(value===item.name)return;recordHistory();item.name=value;renderAndSave()}});groupProperties.append(nameField.field);
-  const noteField=document.createElement('div');noteField.className='field';const noteLabel=document.createElement('label');noteLabel.htmlFor='phaseGroupNoteInput';noteLabel.textContent='グループ概要';const note=document.createElement('textarea');note.id='phaseGroupNoteInput';note.value=item.note;note.readOnly=boardReadOnly;note.disabled=boardReadOnly;note.setAttribute('aria-label','グループ概要');note.placeholder='グループ全体の方針・共通の注意点・フェーズ間の流れなどを自由に記入';noteField.append(noteLabel,note);groupProperties.append(noteField);
+  const nameField=createPropertyTextField({id:'phaseGroupNameInput',label:'グループ名',value:item.name,readOnly:context.readOnly,maxLength:120,onCommit:(raw,event)=>{if(boardReadOnly)return;const value=raw.trim()||'新規グループ';event.target.value=value;if(value===item.name)return;presentLayoutStructureChange(performLayoutPhaseGroupName(item.id,value))}});groupProperties.append(nameField.field);
+  const noteField=document.createElement('div');noteField.className='field';const noteLabel=document.createElement('label');noteLabel.htmlFor='phaseGroupNoteInput';noteLabel.textContent='グループ概要';const note=document.createElement('textarea');note.id='phaseGroupNoteInput';note.value=item.note;note.readOnly=context.readOnly;note.disabled=context.readOnly;note.setAttribute('aria-label','グループ概要');note.placeholder='グループ全体の方針・共通の注意点・フェーズ間の流れなどを自由に記入';noteField.append(noteLabel,note);groupProperties.append(noteField);
   let noted=false;note.onfocus=()=>{noted=false};note.oninput=()=>{if(boardReadOnly)return;if(!noted){recordHistory();noted=true}item.note=note.value;save()};
  }
  const groupMenu=document.createElement('div');groupMenu.id='phaseGroupMenu';groupMenu.className='object-context-menu phase-group-menu';setMenuOpen(groupMenu,false);groupMenu.setAttribute('role','menu');groupMenu.setAttribute('aria-label','グループの操作');document.body.append(groupMenu);
  function closeGroupMenu(){setMenuOpen(groupMenu,false)}
  function renameGroupInList(item,cancelAddition=null){
  const row=[...list.querySelectorAll('.phase-group-heading')].find(node=>node.dataset.groupId===item.id);if(!row||boardReadOnly||phaseComparisonActive())return;const owner=data;if(cancelAddition)row.querySelector('.phase-group-toggle').disabled=true;
- beginListNameEdit({row,list,value:item.name,label:'フェーズグループ名',inputClass:'phase-group-rename',group:true,addition:!!cancelAddition,cancelButton:row.querySelector('.phase-group-ungroup'),additionLabel:'フェーズグループ',onFinish(commit,value){if(owner!==data)return;if(!commit&&cancelAddition){cancelAddition();return}if(commit&&value&&value!==item.name){if(!cancelAddition)recordHistory();item.name=value;renderAndSave()}else{if(commit&&!value)notify('フェーズグループ名を入力してください');render()}}});
+ beginListNameEdit({row,list,value:item.name,label:'フェーズグループ名',inputClass:'phase-group-rename',group:true,addition:!!cancelAddition,cancelButton:row.querySelector('.phase-group-ungroup'),additionLabel:'フェーズグループ',onFinish(commit,value){if(owner!==data)return;if(!commit&&cancelAddition){cancelAddition();return}if(commit&&value&&value!==item.name){presentLayoutStructureChange(performLayoutPhaseGroupName(item.id,value,!!cancelAddition))}else{if(commit&&!value)notify('フェーズグループ名を入力してください');render()}}});
  }
  function groupUnits(){return [...list.children].filter(row=>row.classList.contains('phase-group-heading')||(row.classList.contains('page-tab')&&!row.classList.contains('group-member')))}
- function ungroupPhaseGroup(id){if(boardReadOnly||phaseComparisonActive()||!data.phaseGroups.some(g=>g.id===id))return;recordHistory();data.pageGroupIds=data.pageGroupIds.map(groupId=>groupId===id?null:groupId);data.phaseGroups=data.phaseGroups.filter(g=>g.id!==id);if(data.activePhaseGroup===id)data.activePhaseGroup=null;renderAndSave();notify('グループを解除しました。フェーズは残しています')}
+ function ungroupPhaseGroup(id){if(boardReadOnly||phaseComparisonActive()||!data.phaseGroups.some(g=>g.id===id))return;presentLayoutStructureChange(performLayoutPhaseUngroup(id));notify('グループを解除しました。フェーズは残しています')}
  function openGroupMenu(id,x,y){
   if(window.Bolxiv.pngPreview?.active&&matchMedia('(max-width:850px)').matches)return;
   const item=data.phaseGroups.find(g=>g.id===id);if(!item)return;
@@ -806,27 +772,24 @@
   else if(rect.bottom>bottom)list.scrollTop+=rect.bottom-bottom;
  }
  let revealPhaseFrame=0;
- const beforeSelect=selectPhase;selectPhase=function(...args){data.activePhaseGroup=null;const result=beforeSelect(...args);cancelAnimationFrame(revealPhaseFrame);revealPhaseFrame=requestAnimationFrame(()=>{revealPhaseFrame=0;revealSelectedPhase()});return result};
- function arrangeGroups(){
-  normalizePhaseGroups(data);
-  const order=[],seen=new Set();
-  data.pages.forEach((_,i)=>{const id=data.pageGroupIds[i];if(!id)order.push(i);else if(!seen.has(id)){seen.add(id);data.pageGroupIds.forEach((g,j)=>{if(g===id)order.push(j)})}});
-  if(order.every((value,i)=>value===i))return;
-  const at=data.page,comparisons=selectedPhaseIndexes.slice();
-  for(const key of ['pageGroupIds','pages','pageNames','pageNotes','pageColors','pageBoardShapes','pageFieldBackgroundColors','pageFieldImageIds','pageFieldImageTints','pageFieldGuides','pageFieldSizes','pageMasterIds','pageSequenceIds']){const previous=data[key];if(Array.isArray(previous))data[key]=order.map(i=>previous[i])}
-  data.page=order.indexOf(at);selectedPhaseIndexes=comparisons.map(i=>order.indexOf(i));
- }
- const beforePages=renderPages;renderPages=function(){
-  arrangeGroups();
-  // Empty headings must sit between whole groups, never between their phases.
-  for(const group of data.phaseGroups){
-   if(data.pageGroupIds.includes(group.id))continue;
-   let slot=Math.max(0,Math.min(data.pages.length,group.position??data.pages.length));
-   const owner=data.pageGroupIds[slot];
-   if(slot>0&&owner&&data.pageGroupIds[slot-1]===owner)slot=data.pageGroupIds.lastIndexOf(owner)+1;
-   group.position=slot;
+ window.Bolxiv.schedulePhaseSelectionReveal=()=>{cancelAnimationFrame(revealPhaseFrame);revealPhaseFrame=requestAnimationFrame(()=>{revealPhaseFrame=0;revealSelectedPhase()})};
+ let phaseListView=null;
+ const phaseListStructure=({board,readOnly,comparisonRendering,fieldEditing})=>JSON.stringify([board.pageNames,board.pageGroupIds,board.phaseGroups,readOnly,board.activePhaseGroup,comparisonRendering,fieldEditing]);
+ const beforePages=renderPages;renderPages=function({context=currentBoardContext()}={}){
+  let board=context.board;
+  const key=phaseListStructure(context),cached=phaseListView;
+  if(cached?.owner===board&&cached.key===key&&cached.pages.length===board.pages.length&&cached.pages.every((page,i)=>page===board.pages[i])&&cached.children.length===list.children.length&&cached.children.every((row,i)=>row===list.children[i])&&!list.querySelector('.renaming,.page-tab-input,.phase-group-rename')){
+   updatePhaseListSelection(context,cached.rows);add.disabled=context.readOnly||context.comparing;
+   for(const row of cached.headings){
+    const active=!board.activePhaseGroup&&board.pageGroupIds[board.page]===row.dataset.groupId;
+    row.classList.toggle('contains-active-phase',active);row.draggable=!context.readOnly&&!context.comparing;row.querySelector('.phase-group-ungroup').disabled=context.readOnly||context.comparing;
+    let badge=row.querySelector('.phase-group-current');
+    if(active){if(!badge){badge=document.createElement('span');badge.className='phase-group-current';row.querySelector('.phase-group-name').append(badge)}const text=String(board.page+1).padStart(2,'0'),label='表示中のフェーズ '+(board.page+1);if(badge.textContent!==text)badge.textContent=text;if(badge.getAttribute('aria-label')!==label)badge.setAttribute('aria-label',label)}else badge?.remove();
+   }
+   drawOverview(context);return;
   }
-  beforePages();add.disabled=boardReadOnly||phaseComparisonActive();
+  phaseListView=null;
+  beforePages({context});add.disabled=context.readOnly||context.comparing;
   const rows=[...list.querySelectorAll('.page-tab')];
   function movePhase(event,groupId,position){
    event.preventDefault();event.stopPropagation();if(boardReadOnly||phaseComparisonActive())return;
@@ -835,28 +798,12 @@
     if(event.target.closest('.page-tab.group-member'))return;
     const group=data.phaseGroups.find(item=>item.id===movingGroup);if(!group||groupId===movingGroup)return;
     if(groupId){const first=data.pageGroupIds.indexOf(groupId),last=data.pageGroupIds.lastIndexOf(groupId);if(first>=0)position=position>first?last+1:first}
-    const active=data.pages[data.page],comparison=selectedPhaseIndexes.map(i=>data.pages[i]);
-    const moving=[],remaining=[];data.pages.forEach((_,i)=>(data.pageGroupIds[i]===movingGroup?moving:remaining).push(i));
-    const at=remaining.filter(i=>i<position).length,order=remaining.slice();order.splice(at,0,...moving);recordHistory();
-    // An empty heading occupies a boundary, not a phase index. Inserting a block
-    // immediately before that heading must move the heading past the block too.
-    const targetHeading=event.target.closest('.phase-group-heading');
-    const beforeEmpty=targetHeading&&groupId===null&&event.clientY<targetHeading.getBoundingClientRect().top+targetHeading.getBoundingClientRect().height/2?targetHeading.dataset.groupId:null;
-    for(const item of data.phaseGroups){if(!data.pageGroupIds.includes(item.id)){const slot=item.position??data.pages.length,boundary=remaining.filter(i=>i<slot).length;item.position=boundary+(at<boundary||(at===boundary&&item.id===beforeEmpty)?moving.length:0)}}
-    group.position=at;
-    if(!moving.length){const target=data.phaseGroups.find(item=>item.id===groupId);data.phaseGroups=data.phaseGroups.filter(item=>item!==group);const index=target?data.phaseGroups.indexOf(target):data.phaseGroups.length;data.phaseGroups.splice(index<0?data.phaseGroups.length:index,0,group)}
-    for(const key of ['pages','pageGroupIds','pageNames','pageNotes','pageColors','pageBoardShapes','pageFieldBackgroundColors','pageFieldImageIds','pageFieldImageTints','pageFieldGuides','pageFieldSizes','pageMasterIds','pageSequenceIds']){const previous=data[key];data[key]=order.map(i=>previous[i])}
-    data.page=data.pages.indexOf(active);selectedPhaseIndexes=comparison.map(page=>data.pages.indexOf(page));renderAndSave();return;
+    const targetHeading=event.target.closest('.phase-group-heading'),beforeEmpty=targetHeading&&groupId===null&&event.clientY<targetHeading.getBoundingClientRect().top+targetHeading.getBoundingClientRect().height/2?targetHeading.dataset.groupId:null;
+    presentLayoutStructureChange(performLayoutPhaseGroupMove(movingGroup,groupId,position,beforeEmpty));return;
    }
    const raw=event.dataTransfer?.getData('application/x-tactica-page');if(!raw)return;const from=Number(raw);
    if(!Number.isInteger(from)||!data.pages[from])return;
-   const moving=data.pages[from],active=data.pages[data.page],comparison=selectedPhaseIndexes.map(i=>data.pages[i]);
-   recordHistory();data.pageGroupIds[from]=groupId;
-   const at=Math.max(0,Math.min(data.pages.length-1,position-(from<position?1:0)));
-   for(const empty of data.phaseGroups.filter(g=>!data.pageGroupIds.includes(g.id))){let slot=Number.isInteger(empty.position)?empty.position:data.pages.length;if(from<slot)slot--;const targetGroup=event.target.closest('.phase-group-heading')?.dataset.groupId;if(at<slot||(at===slot&&groupId===null&&targetGroup===empty.id))slot++;empty.position=slot}
-   for(const key of ['pages','pageGroupIds','pageNames','pageNotes','pageColors','pageBoardShapes','pageFieldBackgroundColors','pageFieldImageIds','pageFieldImageTints','pageFieldGuides','pageFieldSizes','pageMasterIds','pageSequenceIds']){const [value]=data[key].splice(from,1);data[key].splice(at,0,value)}
-   const group=data.phaseGroups.find(g=>g.id===groupId);if(group)group.collapsed=false;
-   data.page=data.pages.indexOf(active);selectedPhaseIndexes=comparison.map(page=>data.pages.indexOf(page));renderAndSave();revealMovedPhase(data.pages.indexOf(moving));
+   const result=performLayoutPhaseMembershipMove(from,groupId,position,event.target.closest('.phase-group-heading')?.dataset.groupId);presentLayoutStructureChange(result);if(result.status==='changed')revealMovedPhase(data.pages.indexOf(result.page));
   }
   list._movePhase=movePhase;
   function clearDropGuide(){list.classList.remove('phase-drop-at-end');list.querySelectorAll('.drag-over,.drop-before,.drop-after').forEach(row=>clearListDropState(row))}
@@ -885,36 +832,37 @@
   list.ondragend=clearDropGuide;
   list.ondrop=event=>{const target=dropTarget(event);clearDropGuide();if(event.target!==list)return;if(target===list)movePhase(event,null,data.pages.length);else target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:event.dataTransfer,clientX:event.clientX,clientY:event.clientY}))};
   // Keep phase rows in their original order: existing selection and reorder code uses this order.
-  for(const item of data.phaseGroups){
-   const {row,toggle,grip,name,title,remove:ungroup}=createListGroupView({name:item.name,active:item.id===data.activePhaseGroup,collapsed:item.collapsed,onToggle:()=>{item.collapsed=!item.collapsed;renderAndSave()},onSelect:()=>showGroup(item.id,true),onUngroup:()=>ungroupPhaseGroup(item.id),ungroupTitle:'グループ解除（フェーズは残します）',ungroupLabel:item.name+'のグループ解除（フェーズは残します）'});row.dataset.groupId=item.id;row.addEventListener('rename-item',()=>renameGroupInList(item));
-   row.classList.toggle('contains-active-phase',!data.activePhaseGroup&&data.pageGroupIds[data.page]===item.id);
-   row.draggable=!boardReadOnly&&!phaseComparisonActive();row.onpointerdown=event=>{row.draggable=!boardReadOnly&&!phaseComparisonActive()&&!event.target.closest('.phase-group-toggle,.phase-group-menu-trigger,.phase-group-ungroup')};
+  for(const item of board.phaseGroups){
+   const {row,toggle,grip,name,title,remove:ungroup}=createListGroupView({name:item.name,active:item.id===board.activePhaseGroup,collapsed:item.collapsed,onToggle:()=>presentLayoutStructureChange(performLayoutPhaseGroupToggle(item.id)),onSelect:()=>showGroup(item.id,true),onUngroup:()=>ungroupPhaseGroup(item.id),ungroupTitle:'グループ解除（フェーズは残します）',ungroupLabel:item.name+'のグループ解除（フェーズは残します）'});row.dataset.groupId=item.id;row.addEventListener('rename-item',()=>{const current=data.phaseGroups.find(group=>group.id===item.id);if(current)renameGroupInList(current)});
+   row.classList.toggle('contains-active-phase',!board.activePhaseGroup&&board.pageGroupIds[board.page]===item.id);
+   row.draggable=!context.readOnly&&!context.comparing;row.onpointerdown=event=>{row.draggable=!boardReadOnly&&!phaseComparisonActive()&&!event.target.closest('.phase-group-toggle,.phase-group-menu-trigger,.phase-group-ungroup')};
    row.ondragstart=event=>{if(!row.draggable){event.preventDefault();return}event.dataTransfer.setData('application/x-tactica-phase-group',item.id);event.dataTransfer.effectAllowed='move';row.classList.add('dragging')};row.ondragend=()=>{row.classList.remove('dragging');clearDropGuide()};
-   const count=data.pageGroupIds.filter(id=>id===item.id).length;
+   const count=board.pageGroupIds.filter(id=>id===item.id).length;
    name.title=item.name+'：クリックでグループを選択、右クリック／長押しで操作メニュー';
    row.oncontextmenu=event=>{if(event.target.closest('input,textarea'))return;event.preventDefault();event.stopPropagation();openGroupMenu(item.id,event.clientX,event.clientY)};
    grip.setAttribute('aria-label',item.name+'全体を並べ替え');
-   if(!data.activePhaseGroup&&data.pageGroupIds[data.page]===item.id){const current=document.createElement('span');current.className='phase-group-current';current.textContent=String(data.page+1).padStart(2,'0');current.setAttribute('aria-label','表示中のフェーズ '+(data.page+1));name.append(current)}
+   if(!board.activePhaseGroup&&board.pageGroupIds[board.page]===item.id){const current=document.createElement('span');current.className='phase-group-current';current.textContent=String(board.page+1).padStart(2,'0');current.setAttribute('aria-label','表示中のフェーズ '+(board.page+1));name.append(current)}
    {const menuButton=button('…',()=>{const bounds=menuButton.getBoundingClientRect();openGroupMenu(item.id,bounds.left,bounds.bottom)});menuButton.className='phase-group-menu-trigger';configureRowActionButton(menuButton,{kind:'menu',icon:'dots'});menuButton.title='グループの操作';menuButton.setAttribute('aria-label',item.name+'の操作メニュー');menuButton.setAttribute('aria-haspopup','menu');menuButton.setAttribute('aria-controls','phaseGroupMenu');menuButton.setAttribute('aria-expanded','false');menuButton.addEventListener('pointerdown',event=>event.stopPropagation());row.insertBefore(menuButton,ungroup)}
-   ungroup.disabled=boardReadOnly||phaseComparisonActive();ungroup.addEventListener('pointerdown',event=>event.stopPropagation());
+   ungroup.disabled=context.readOnly||context.comparing;ungroup.addEventListener('pointerdown',event=>event.stopPropagation());
    row.onclick=event=>{if(event.target.closest('button'))return;showGroup(item.id,true)};
    row.classList.toggle('group-expanded',!item.collapsed&&count>0);
-   const first=data.pageGroupIds.indexOf(item.id),anchor=first>=0?first:item.position;
+   const first=board.pageGroupIds.indexOf(item.id),anchor=first>=0?first:item.position;
    let target=Number.isInteger(anchor)?rows[anchor]:null;
-   if(first<0&&target){const owner=data.pageGroupIds[anchor];if(owner&&data.pageGroupIds.indexOf(owner)===anchor)target=[...list.querySelectorAll('.phase-group-heading')].find(heading=>heading.dataset.groupId===owner)||target}
+   if(first<0&&target){const owner=board.pageGroupIds[anchor];if(owner&&board.pageGroupIds.indexOf(owner)===anchor)target=[...list.querySelectorAll('.phase-group-heading')].find(heading=>heading.dataset.groupId===owner)||target}
    if(target)list.insertBefore(row,target);else list.append(row);
    row.ondragover=e=>{if(boardReadOnly||phaseComparisonActive()||!Array.from(e.dataTransfer.types).includes('application/x-tactica-page'))return;e.preventDefault();row.classList.add('drag-over')};
    row.ondragleave=null;
    row.ondrop=event=>{const first=data.pageGroupIds.indexOf(item.id),last=data.pageGroupIds.lastIndexOf(item.id),bounds=row.getBoundingClientRect();const before=event.clientY<bounds.top+bounds.height/2;const final=[...list.children].filter(node=>!node.hidden).at(-1)===row,after=final&&event.clientY>=bounds.bottom-8;movePhase(event,before||after?null:item.id,after?data.pages.length:before?(first<0?(item.position??data.pages.length):first):(last<0?(item.position??data.pages.length):last+1))};
   }
-  rows.forEach((row,index)=>{const id=data.pageGroupIds[index],item=data.phaseGroups.find(g=>g.id===id);row.classList.toggle('group-member',!!item);row.hidden=!!item?.collapsed;
-   row.classList.toggle('group-last',!!item&&data.pageGroupIds[index+1]!==id);
+  rows.forEach((row,index)=>{const id=board.pageGroupIds[index],item=board.phaseGroups.find(g=>g.id===id);row.classList.toggle('group-member',!!item);row.hidden=!!item?.collapsed;
+   row.classList.toggle('group-last',!!item&&board.pageGroupIds[index+1]!==id);
    row.ondragleave=null;
-   if(data.activePhaseGroup)row.classList.remove('active');
+   if(board.activePhaseGroup)row.classList.remove('active');
    row.ondrop=event=>{const bounds=row.getBoundingClientRect();movePhase(event,id,index+(event.clientY>bounds.top+bounds.height/2?1:0))};
   });
   frameObserver.disconnect();frameObserver.observe(list);list.querySelectorAll('.page-tab,.phase-group-heading').forEach(row=>frameObserver.observe(row));
-  drawOverview();
+  drawOverview(context);
+  phaseListView={owner:board,key:phaseListStructure(context),pages:board.pages.slice(),children:[...list.children],rows,headings:[...list.querySelectorAll('.phase-group-heading')]};
  };
  list.addEventListener('dragover',event=>list._phaseDragGuide?.(event),true);
  list.addEventListener('keydown',event=>{
@@ -938,33 +886,9 @@
 
  const frameObserver=new ResizeObserver(updateGroupFrames);
  const beforeRender=render;render=function(){
-  arrangeGroups();
   beforeRender();drawOverview();
  };
- normalizePhaseGroups(data);render();
-})();
-
-;
-// ===== js/phases/phase-name-property.js =====
-(()=>{
- const panel=document.getElementById('layoutPropertiesPanel'),field=document.createElement('div');field.className='field';field.id='phaseNameField';
- const label=document.createElement('label');label.htmlFor='phaseNameInput';label.textContent='フェーズ名';
- const input=document.createElement('input');input.id='phaseNameInput';input.type='text';input.autocomplete='off';field.append(label,input);panel.prepend(field);
- let owner=null;
- input.addEventListener('focus',()=>{owner={board:data,page:data.pages[data.page]}});
- function sync(){input.disabled=boardReadOnly||phaseComparisonActive();if(document.activeElement!==input)input.value=data.pageNames[data.page]||''}
- function commit(){
-  if(boardReadOnly||phaseComparisonActive()||!owner||owner.board!==data)return;
-  const index=data.pages.indexOf(owner.page);if(index<0)return;
-  const value=input.value.replace(/[\r\n]+/g,' ').trim();
-  if(!value){input.value=data.pageNames[index]||'';notify('フェーズ名を入力してください');return}
-  if(value===data.pageNames[index])return;
-  recordHistory();data.pageNames[index]=value;input.value=value;renderAndSave();
- }
- input.addEventListener('change',commit);input.addEventListener('blur',()=>{commit();owner=null;sync()});
- input.addEventListener('keydown',event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Enter'){event.preventDefault();commit()}else if(event.key==='Escape'){event.preventDefault();input.value=data.pageNames[data.page]||''}});
- const beforePages=renderPages;renderPages=function(...args){const result=beforePages(...args);sync();return result};
- const beforeRender=render;render=function(...args){const result=beforeRender(...args);sync();return result};sync();
+ prepareLayoutStructureBoard(data);render();
 })();
 
 ;
@@ -1001,7 +925,7 @@
    const host=document.getElementById(id);
    for(const row of host.querySelectorAll(selector)){
     let button=row.querySelector('.phone-row-actions');
-    if(!button){button=createRowActionButton({className:'phone-row-actions',kind:'menu',icon:'dots'});button.setAttribute('aria-label','操作メニュー');button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-controls',id==='objectList'?'objectContextMenu':id==='pages'?'phaseItemMenu':'contentItemMenu');button.setAttribute('aria-expanded','false');button.addEventListener('pointerdown',event=>event.stopPropagation());button.onclick=event=>{event.preventDefault();event.stopPropagation();const rect=button.getBoundingClientRect();if(id==='objectList'){const objectId=row.dataset.id;if(row.classList.contains('object-group-member')){if(!individualGroupSelectionActive()||!selectedIds.includes(objectId))selectIndividualGroupMember(objectId)}else if(!selectedIds.includes(objectId)){selected=objectId;selectedIds=[objectId];renderSelectionOnly()}closeColorPopovers();openObjectContextMenu(objectId,rect.left,rect.bottom,row.querySelector('.phone-row-actions'))}else host.dispatchEvent(new CustomEvent('open-row-actions',{detail:{row,x:rect.left,y:rect.bottom}}))};row.append(button)}
+    if(!button){button=createRowActionButton({className:'phone-row-actions',kind:'menu',icon:'dots'});button.setAttribute('aria-label','操作メニュー');button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-controls',id==='objectList'?'objectContextMenu':id==='pages'?'phaseItemMenu':'contentItemMenu');button.setAttribute('aria-expanded','false');button.addEventListener('pointerdown',event=>event.stopPropagation());button.onclick=event=>{event.preventDefault();event.stopPropagation();const rect=button.getBoundingClientRect();if(id==='objectList'){const objectId=row.dataset.id;if(row.classList.contains('object-group-member')){if(!individualGroupSelectionActive()||!selectedIds.includes(objectId))selectIndividualGroupMember(objectId)}else if(!selectedIds.includes(objectId)){selected=objectId;selectedIds=[objectId];presentObjectSelectionChange()}closeColorPopovers();openObjectContextMenu(objectId,rect.left,rect.bottom,row.querySelector('.phone-row-actions'))}else host.dispatchEvent(new CustomEvent('open-row-actions',{detail:{row,x:rect.left,y:rect.bottom}}))};row.append(button)}
     const hidden=id==='pages'?row.classList.contains('renaming'):id==='objectList'?!row.classList.contains('selected'):!!row.querySelector('input');
     if(id==='objectList')button.disabled=boardReadOnly||phaseComparisonActive();if(id==='pages')button.disabled=selectedPhaseIndexes.length>0&&!row.querySelector('.phase-select-check')?.checked;if(button.hidden!==hidden)button.hidden=hidden;
    }

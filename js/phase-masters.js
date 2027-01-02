@@ -6,24 +6,13 @@ window.Bolxiv.phaseMasters=(()=>{
  let masters=[],masterGroups=[],selectedGroupId=null,active=false,selectedId=INITIAL,editorBoard=null,returnState=null,refreshUI=()=>{},past=[],next=[],restoring=false,confirmRemoval=()=>{};
  const freeze=value=>{Object.values(value).filter(v=>v&&typeof v==='object').forEach(freeze);return Object.freeze(value)};freeze(defaults);
  const initial=Object.freeze({id:INITIAL,name:'初期フィールド',settings:defaults});
- function units(){const valid=new Set(masterGroups.map(g=>g.id)),result=masters.filter(m=>!valid.has(m.groupId)).map(item=>({item}));for(const group of masterGroups.slice().sort((a,b)=>(a.position??1e9)-(b.position??1e9)))result.splice(Math.max(0,Math.min(result.length,group.position??result.length)),0,{group,items:masters.filter(m=>m.groupId===group.id)});return result}
- function writeUnits(value){masters=value.flatMap(unit=>unit.group?unit.items:[unit.item]);masterGroups=value.flatMap((unit,index)=>unit.group?[{...unit.group,position:index}]:[])}
+ function units(){return fieldMasterUnits(masters,masterGroups)}
+ function writeUnits(value){const order=fieldMasterOrder(value);masters=order.masters;masterGroups=order.groups}
  function all(){return [initial,...units().flatMap(unit=>unit.group?unit.items:[unit.item])]}
  function get(id){return id===INITIAL?initial:masters.find(item=>item.id===id)||initial}
- function settings(board,index){return Object.fromEntries(keys.map(key=>[key,clone(board[key]?.[index]??defaults[key])]))}
- function put(board,index,value){for(const key of keys){board[key]??=[];board[key][index]=clone(value[key]??defaults[key])}}
- function clean(value){
-  const result=clone(defaults);for(const key of keys)if(value&&Object.hasOwn(value,key))result[key]=clone(value[key]);
-  if(!['none','square','landscape','portrait','circle','image','image4'].includes(result.pageBoardShapes))throw Error('フィールド形状が不正です');
-  for(const key of ['pageColors','pageFieldBackgroundColors'])if(!/^#[0-9a-f]{6}$/i.test(result[key]))throw Error('フィールドの色が不正です');
-  const size=result.pageFieldSizes;if(!size||!['width','height'].every(key=>Number.isFinite(size[key])&&size[key]>=(result.pageBoardShapes==='image4'?32:64)&&size[key]<=960))throw Error('フィールドの大きさが不正です');
-  result.pageFieldGuides=fieldGuides({pageFieldGuides:[result.pageFieldGuides]},0);
-  result.pageFieldImageTints=fieldImageTint({pageFieldImageTints:[result.pageFieldImageTints]},0);
-  const tiles=result.pageFieldTileImageIds;
-  if(!Array.isArray(tiles)||tiles.length>4||tiles.some(id=>id!==null&&typeof id!=='string'))throw Error('区画の画像参照が不正です');
-  while(tiles.at(-1)==='')tiles.pop();
-  if(typeof result.pageFieldImageIds!=='string')throw Error('フィールドの画像参照が不正です');return result;
- }
+ function settings(board,index){return fieldMasterSettings(board,index,keys,defaults)}
+ function put(board,index,value){putFieldMasterSettings(board,index,value,keys,defaults)}
+ function clean(value){return cleanFieldMasterSettings(value,keys,defaults)}
  function newMaster(name,value,groupId=null){const item={id:createObjectId(),name:String(name||'新規フィールド'),settings:clean(value)};if(masterGroups.some(g=>g.id===groupId))item.groupId=groupId;masters.push(item);writeUnits(units());return item}
  function ensure(board,legacy=false,currentOnly=false){
   if(board===editorBoard)return;
@@ -33,7 +22,8 @@ window.Bolxiv.phaseMasters=(()=>{
  function apply(board){if(board===editorBoard)return;for(let i=0;i<board.pages.length;i++)put(board,i,get(board.pageMasterIds?.[i]).settings)}
  function stripped(board){const result=clone(board);delete result.page;for(const key of keys)delete result[key];delete result.boardShape;delete result.layoutColor;delete result.fieldBackgroundColor;return result}
  function imageBoards(boards,records=masters){return [...boards,...records.map(item=>({pages:[],pageFieldImageIds:[item.settings.pageFieldImageIds,...(item.settings.pageFieldTileImageIds||[])]}))]}
- function state(){if(!active)contentBoards[activeContent]=data;return {version:5,activeContent,phaseMasters:clone(masters),phaseMasterGroups:clone(masterGroups),contents:contentBoards.map(board=>({...stripped(board),page:board.page}))}}
+ function readState({contents=contentBoards,activeContent:index=activeContent,board=active?contents[index]:data}={}){const projection=projectOwnedContentBoards(contents,index,board);return {version:5,activeContent:index,phaseMasters:clone(masters),phaseMasterGroups:clone(masterGroups),contents:projection.map(board=>({...stripped(board),page:board.page}))}}
+ function state(){return readState()}
  function exportPayload(boards,includeUnused=false){
   const ids=new Set(boards.flatMap(board=>board.pageMasterIds||[])),records=masters.filter(item=>includeUnused||ids.has(item.id));
   return {version:5,phaseMasters:clone(records),phaseMasterGroups:clone(masterGroups.filter(group=>includeUnused||records.some(item=>item.groupId===group.id))),imageLibrary:Object.fromEntries(boardImageLibrary.entries(imageBoards(boards,records))),contents:boards.map(stripped)};
@@ -50,7 +40,7 @@ window.Bolxiv.phaseMasters=(()=>{
   const groups=new Map();if(guides?.shapes)for(const shape of guides.shapes){delete shape.id;if(shape.objectGroupId){if(!groups.has(shape.objectGroupId))groups.set(shape.objectGroupId,groups.size);shape.objectGroupId=groups.get(shape.objectGroupId)}}
   const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(key=>[key,stable(x[key])])):x;return JSON.stringify(stable(v));
  }
- function prepareImport(boards,value){
+ function prepareImport(boards,value,images=boardImageLibrary){
   const modern=Number(value.version)>=5,records=[],groups=[];
   if(modern){
    if(!Array.isArray(value.phaseMasters))throw Error('フィールド一覧がありません');
@@ -62,7 +52,7 @@ window.Bolxiv.phaseMasters=(()=>{
      if(!id)return '';
      const record=value.imageLibrary?.[id];
      if(!record||typeof record.source!=='string')throw Error('フィールドの画像がありません');
-     return boardImageLibrary.register(record.source,record);
+     return images.register(record.source,record);
     };
     setting.pageFieldImageIds=importImage(setting.pageFieldImageIds);
     setting.pageFieldTileImageIds=setting.pageFieldTileImageIds.map(id=>id===null?null:importImage(id));
@@ -85,21 +75,26 @@ window.Bolxiv.phaseMasters=(()=>{
   for(const board of boards){board.pageMasterIds=board.pageMasterIds.map(id=>remap.get(id)||INITIAL);apply(board)}
   past=[];next=[];
  }
+ function captureImportState(){return {masters:clone(masters),groups:clone(masterGroups),past:past.slice(),next:next.slice(),selectedId,selectedGroupId}}
+ function restoreImportState(state){masters=state.masters;masterGroups=state.groups;past=state.past;next=state.next;selectedId=state.selectedId;selectedGroupId=state.selectedGroupId}
  function capture(){return JSON.stringify({masters,masterGroups,selectedGroupId,refs:contentBoards.map(board=>board.pageMasterIds),selectedId,guideSelection:window.Bolxiv.fieldGuideEditor?.captureSelection()})}
  function record(){if(!active||restoring)return;const before=capture();if(past.at(-1)!==before)past.push(before);if(past.length>100)past.shift();next=[]}
- function masterHistory(forward){const from=forward?next:past,to=forward?past:next;if(!from.length)return;to.push(capture());const value=JSON.parse(from.pop());masters=value.masters;masterGroups=value.masterGroups||[];selectedGroupId=value.selectedGroupId||null;contentBoards.forEach((board,i)=>{board.pageMasterIds=value.refs[i]||board.pages.map(()=>INITIAL);apply(board)});selectedId=get(value.selectedId).id;restoring=true;try{showSelected();window.Bolxiv.fieldGuideEditor?.restoreSelection(value.guideSelection)}finally{restoring=false}persist();return true}
- function persist(){scheduleBoardSave(false)}
- function commit(){
-  if(!active)return;
-  const item=get(selectedId),value=selectedId!==INITIAL?clean(settings(editorBoard,0)):item.settings;
-  if(selectedId===INITIAL||JSON.stringify(item.settings)===JSON.stringify(value)){if(window.BolxivSaveStatus.get('content')==='未保存')persist();return}
-  item.settings=value;
-  for(const board of contentBoards)for(let index=0;index<board.pages.length;index++)if(board.pageMasterIds?.[index]===item.id)put(board,index,value);
-  persist();refreshUI();
+ function masterHistory(forward){const from=forward?next:past,to=forward?past:next;if(!from.length)return;to.push(capture());const value=JSON.parse(from.pop());masters=value.masters;masterGroups=value.masterGroups||[];selectedGroupId=value.selectedGroupId||null;contentBoards.forEach((board,i)=>{board.pageMasterIds=value.refs[i]||board.pages.map(()=>INITIAL);apply(board)});selectedId=get(value.selectedId).id;restoring=true;try{persist();showSelected();window.Bolxiv.fieldGuideEditor?.restoreSelection(value.guideSelection)}finally{restoring=false}return true}
+ function reserveFieldSave(){return scheduleBoardSave(false,{deferStatus:true})}
+ function persist(){publishEditSaveNotice({saveNotice:reserveFieldSave()})}
+ function performCommit(){
+  if(!active)return {status:'invalid'};
+  const item=get(selectedId),plan=prepareFieldMasterChange(item,editorBoard,INITIAL,keys,defaults);
+  if(plan.status==='same')return {...plan,saveNotice:window.BolxivSaveStatus.get('content')==='未保存'?reserveFieldSave():undefined};
+  item.settings=plan.settings;
+  for(const board of contentBoards)for(let index=0;index<board.pages.length;index++)if(board.pageMasterIds?.[index]===item.id)put(board,index,plan.settings);
+  return {...plan,saveNotice:reserveFieldSave()};
  }
- function makeEditor(item){const board={title:item.name,pages:[[]],page:0,pageNames:[item.name],pageNotes:[''],pageGroupIds:[null],phaseGroups:[],pageMasterIds:[item.id],layout:'square',boardShape:item.settings.pageBoardShapes,layoutColor:item.settings.pageColors,fieldBackgroundColor:item.settings.pageFieldBackgroundColors};put(board,0,item.settings);return board}
+ function commit(){const result=performCommit();publishEditSaveNotice(result);if(result.status==='changed')refreshUI();return result}
+ function makeEditor(item){const board={title:item.name,pages:[[]],page:0,pageNames:[item.name],pageNotes:[''],pageGroupIds:[null],phaseGroups:[],pageMasterIds:[item.id],layout:'square',boardShape:item.settings.pageBoardShapes,layoutColor:item.settings.pageColors,fieldBackgroundColor:item.settings.pageFieldBackgroundColors};put(board,0,item.settings);normalizeLayoutFields(board);return board}
+ function installSelectedFieldEditor(){editorBoard=makeEditor(get(selectedId));data=editorBoard;selected=null;selectedIds=[];individualGroupSelection=null;selectedPhaseIndexes=[];phaseSelectionOwner=data}
  function showSelected(){
-  const wasOpen=document.querySelector('.layout').classList.contains('phone-content-open');const guide=window.Bolxiv.fieldGuideEditor;if(guide?.active)guide.close();editorBoard=makeEditor(get(selectedId));data=editorBoard;selected=null;selectedIds=[];selectedPhaseIndexes=[];phaseSelectionOwner=data;render();guide?.open();if(wasOpen)document.querySelector('.layout').classList.add('phone-content-open');refreshUI();
+  const wasOpen=document.querySelector('.layout').classList.contains('phone-content-open');const guide=window.Bolxiv.fieldGuideEditor;if(guide?.active)guide.close();installSelectedFieldEditor();renderPreparedLayout(editorBoard);guide?.open();if(wasOpen)document.querySelector('.layout').classList.add('phone-content-open');refreshUI();
   if(active)window.Bolxiv.editorMode?.remember('field',{fieldId:selectedId,contentMode:returnState?.sequence?'sequence':'layout'});
  }
  function enter(){
@@ -110,23 +105,23 @@ window.Bolxiv.phaseMasters=(()=>{
  }
  function leave(){
   if(!active)return;document.dispatchEvent(new Event('menu-context-changing'));commit();window.Bolxiv.fieldGuideEditor?.close();active=false;editorBoard=null;document.body.classList.remove('phase-master-editing');data=returnState.data;selected=returnState.selected;selectedIds=returnState.ids;selectedPhaseIndexes=returnState.phases;history=returnState.history;future=returnState.future;phaseSelectionOwner=data;
-  renderAndSave();const layout=document.querySelector('.layout');layout.dataset.phonePane=returnState.phonePane;layout.classList.toggle('phone-content-open',returnState.phoneOpen);for(const [node,top,left]of returnState.scrolls){node.scrollTop=top;node.scrollLeft=left}if(document.getElementById('toggleContent').getAttribute('aria-expanded')!==returnState.contentExpanded)document.getElementById('toggleContent').click();refreshUI();const sequence=returnState.sequence;returnState=null;window.Bolxiv.motion?.resumeFromField(sequence);window.Bolxiv.editorMode?.remember(window.Bolxiv.motion?.active?'sequence':'layout');
+  presentLayoutStructureChange(finishLayoutStructureEdit({board:data},{history:false}));const layout=document.querySelector('.layout');layout.dataset.phonePane=returnState.phonePane;layout.classList.toggle('phone-content-open',returnState.phoneOpen);for(const [node,top,left]of returnState.scrolls){node.scrollTop=top;node.scrollLeft=left}if(document.getElementById('toggleContent').getAttribute('aria-expanded')!==returnState.contentExpanded)document.getElementById('toggleContent').click();refreshUI();const sequence=returnState.sequence;returnState=null;window.Bolxiv.motion?.resumeFromField(sequence);window.Bolxiv.editorMode?.remember(window.Bolxiv.motion?.active?'sequence':'layout');
  }
  function select(id){if(!active)return;commit();selectedGroupId=null;selectedId=get(id).id;const group=masterGroups.find(g=>g.id===get(id).groupId);if(group)group.collapsed=false;showSelected()}
- function add(copy=false){record();const source=copy?get(selectedId).settings:defaults,groupId=selectedGroupId||get(selectedId).groupId;const item=newMaster(copy?get(selectedId).name+' コピー':'新規フィールド',source,groupId);selectedGroupId=null;selectedId=item.id;const group=masterGroups.find(g=>g.id===groupId);if(group)group.collapsed=false;showSelected();persist()}
+ function add(copy=false){record();const source=copy?get(selectedId).settings:defaults,groupId=selectedGroupId||get(selectedId).groupId;const item=newMaster(copy?get(selectedId).name+' コピー':'新規フィールド',source,groupId);selectedGroupId=null;selectedId=item.id;const group=masterGroups.find(g=>g.id===groupId);if(group)group.collapsed=false;persist();showSelected()}
  function cancelAddition(){masterHistory(false);next=[];refreshUI()}
- function rename(name){if(selectedId===INITIAL||!name.trim()||name.trim()===get(selectedId).name)return;record();get(selectedId).name=name.trim();editorBoard.title=name.trim();editorBoard.pageNames[0]=name.trim();refreshUI();persist()}
- function remove(confirmed=false){if(selectedId===INITIAL)return;const used=contentBoards.reduce((sum,board)=>sum+board.pageMasterIds.filter(id=>id===selectedId).length,0);if(used&&!confirmed){confirmRemoval(selectedId,used);return}record();const id=selectedId;const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(item=>item.id!==id);writeUnits(layout.filter(unit=>unit.group||unit.item.id!==id));selectedGroupId=null;for(const board of contentBoards){board.pageMasterIds=board.pageMasterIds.map(value=>value===id?INITIAL:value);apply(board)}selectedId=INITIAL;showSelected();persist()}
- function move(from,to,after){if(from===INITIAL||from===to)return;const moving=masters.find(m=>m.id===from),target=get(to);if(!moving||to===INITIAL&&after!==true)return;if(after===undefined)after=all().indexOf(moving)<all().indexOf(target);record();const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(m=>m.id!==from);let next=layout.filter(unit=>unit.group||unit.item.id!==from);if(to===INITIAL){delete moving.groupId;next.unshift({item:moving})}else{const unit=next.find(unit=>unit.group?unit.items.some(m=>m.id===to):unit.item.id===to);if(!unit)return;if(unit.group){moving.groupId=unit.group.id;unit.items.splice(unit.items.findIndex(m=>m.id===to)+(after?1:0),0,moving);unit.group.collapsed=false}else{delete moving.groupId;next.splice(next.indexOf(unit)+(after?1:0),0,{item:moving})}}writeUnits(next);refreshUI();persist()}
+ function rename(name){if(selectedId===INITIAL||!name.trim()||name.trim()===get(selectedId).name)return;record();get(selectedId).name=name.trim();editorBoard.title=name.trim();editorBoard.pageNames[0]=name.trim();persist();refreshUI()}
+ function remove(confirmed=false){if(selectedId===INITIAL)return;const used=contentBoards.reduce((sum,board)=>sum+board.pageMasterIds.filter(id=>id===selectedId).length,0);if(used&&!confirmed){confirmRemoval(selectedId,used);return}record();const id=selectedId;const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(item=>item.id!==id);writeUnits(layout.filter(unit=>unit.group||unit.item.id!==id));selectedGroupId=null;for(const board of contentBoards){board.pageMasterIds=board.pageMasterIds.map(value=>value===id?INITIAL:value);apply(board)}selectedId=INITIAL;persist();showSelected()}
+ function move(from,to,after){if(from===INITIAL||from===to)return;const moving=masters.find(m=>m.id===from),target=get(to);if(!moving||to===INITIAL&&after!==true)return;if(after===undefined)after=all().indexOf(moving)<all().indexOf(target);record();const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(m=>m.id!==from);let next=layout.filter(unit=>unit.group||unit.item.id!==from);if(to===INITIAL){delete moving.groupId;next.unshift({item:moving})}else{const unit=next.find(unit=>unit.group?unit.items.some(m=>m.id===to):unit.item.id===to);if(!unit)return;if(unit.group){moving.groupId=unit.group.id;unit.items.splice(unit.items.findIndex(m=>m.id===to)+(after?1:0),0,moving);unit.group.collapsed=false}else{delete moving.groupId;next.splice(next.indexOf(unit)+(after?1:0),0,{item:moving})}}writeUnits(next);persist();refreshUI()}
  function selectGroup(id){if(!masterGroups.some(g=>g.id===id))return;commit();selectedGroupId=id;refreshUI()}
- function addGroup(){record();const group={id:createObjectId(),name:'新規グループ',collapsed:false,position:units().length};masterGroups.push(group);selectedGroupId=group.id;refreshUI();persist();return group.id}
- function renameGroup(id,name){const group=masterGroups.find(g=>g.id===id);if(!group||!name.trim()||name.trim()===group.name)return;record();group.name=name.trim();refreshUI();persist()}
- function toggleGroup(id){const group=masterGroups.find(g=>g.id===id);if(!group)return;group.collapsed=!group.collapsed;refreshUI();persist()}
- function ungroup(id){if(!masterGroups.some(g=>g.id===id))return;record();const layout=units().flatMap(unit=>unit.group?.id===id?unit.items.map(item=>{delete item.groupId;return {item}}):[unit]);writeUnits(layout);if(selectedGroupId===id)selectedGroupId=null;refreshUI();persist()}
- function moveIntoGroup(from,id){const moving=masters.find(m=>m.id===from);if(!moving||!masterGroups.some(g=>g.id===id))return;record();const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(m=>m.id!==from);const next=layout.filter(unit=>unit.group||unit.item.id!==from),group=next.find(unit=>unit.group?.id===id);moving.groupId=id;group.items.push(moving);group.group.collapsed=false;writeUnits(next);refreshUI();persist()}
- function moveGroup(from,target,after=false){const layout=units(),moving=layout.find(unit=>unit.group?.id===from),to=layout.find(unit=>unit.group?.id===target||unit.group&&unit.items.some(m=>m.id===target)||unit.item?.id===target);if(!moving||moving===to)return;record();layout.splice(layout.indexOf(moving),1);layout.splice(target===INITIAL?0:to?layout.indexOf(to)+(after?1:0):layout.length,0,moving);writeUnits(layout);refreshUI();persist()}
- function moveBeforeGroup(from,id){const moving=masters.find(m=>m.id===from);if(!moving||!masterGroups.some(g=>g.id===id))return;record();const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(m=>m.id!==from);const value=layout.filter(unit=>unit.group||unit.item.id!==from);delete moving.groupId;value.splice(value.findIndex(unit=>unit.group?.id===id),0,{item:moving});writeUnits(value);refreshUI();persist()}
- function moveToEnd(from,isGroup=false){if(isGroup){moveGroup(from,null);return}const moving=masters.find(m=>m.id===from);if(!moving)return;record();const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(m=>m.id!==from);const value=layout.filter(unit=>unit.group||unit.item.id!==from);delete moving.groupId;value.push({item:moving});writeUnits(value);refreshUI();persist()}
+ function addGroup(){record();const group={id:createObjectId(),name:'新規グループ',collapsed:false,position:units().length};masterGroups.push(group);selectedGroupId=group.id;persist();refreshUI();return group.id}
+ function renameGroup(id,name){const group=masterGroups.find(g=>g.id===id);if(!group||!name.trim()||name.trim()===group.name)return;record();group.name=name.trim();persist();refreshUI()}
+ function toggleGroup(id){const group=masterGroups.find(g=>g.id===id);if(!group)return;group.collapsed=!group.collapsed;persist();refreshUI()}
+ function ungroup(id){if(!masterGroups.some(g=>g.id===id))return;record();const layout=units().flatMap(unit=>unit.group?.id===id?unit.items.map(item=>{delete item.groupId;return {item}}):[unit]);writeUnits(layout);if(selectedGroupId===id)selectedGroupId=null;persist();refreshUI()}
+ function moveIntoGroup(from,id){const moving=masters.find(m=>m.id===from);if(!moving||!masterGroups.some(g=>g.id===id))return;record();const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(m=>m.id!==from);const next=layout.filter(unit=>unit.group||unit.item.id!==from),group=next.find(unit=>unit.group?.id===id);moving.groupId=id;group.items.push(moving);group.group.collapsed=false;writeUnits(next);persist();refreshUI()}
+ function moveGroup(from,target,after=false){const layout=units(),moving=layout.find(unit=>unit.group?.id===from),to=layout.find(unit=>unit.group?.id===target||unit.group&&unit.items.some(m=>m.id===target)||unit.item?.id===target);if(!moving||moving===to)return;record();layout.splice(layout.indexOf(moving),1);layout.splice(target===INITIAL?0:to?layout.indexOf(to)+(after?1:0):layout.length,0,moving);writeUnits(layout);persist();refreshUI()}
+ function moveBeforeGroup(from,id){const moving=masters.find(m=>m.id===from);if(!moving||!masterGroups.some(g=>g.id===id))return;record();const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(m=>m.id!==from);const value=layout.filter(unit=>unit.group||unit.item.id!==from);delete moving.groupId;value.splice(value.findIndex(unit=>unit.group?.id===id),0,{item:moving});writeUnits(value);persist();refreshUI()}
+ function moveToEnd(from,isGroup=false){if(isGroup){moveGroup(from,null);return}const moving=masters.find(m=>m.id===from);if(!moving)return;record();const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(m=>m.id!==from);const value=layout.filter(unit=>unit.group||unit.item.id!==from);delete moving.groupId;value.push({item:moving});writeUnits(value);persist();refreshUI()}
  function unusedFieldIds(){
   const used=new Set(contentBoards.flatMap(board=>board.pageMasterIds||[]));
   return masters.filter(field=>!used.has(field.id)).map(field=>field.id);
@@ -139,7 +134,7 @@ window.Bolxiv.phaseMasters=(()=>{
   for(const unit of layout)if(unit.group)unit.items=unit.items.filter(field=>!unused.has(field.id));
   writeUnits(layout.filter(unit=>unit.group||!unused.has(unit.item.id)));
   if(unused.has(selectedId))selectedId=INITIAL;
-  showSelected();persist();
+  persist();showSelected();
   notify('未使用フィールドを'+unused.size+'件削除しました');
  }
  function mergeDuplicates(){
@@ -147,7 +142,7 @@ window.Bolxiv.phaseMasters=(()=>{
   for(const item of all()){const key=signature(item.settings,true);if(first.has(key))remap.set(item.id,first.get(key));else first.set(key,item.id)}
   if(!remap.size){notify('同じ設定のフィールドはありません');return 0}
   record();for(const board of contentBoards){board.pageMasterIds=board.pageMasterIds.map(id=>remap.get(id)||id);apply(board)}
-  const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(item=>!remap.has(item.id));writeUnits(layout.filter(unit=>unit.group||!remap.has(unit.item.id)));selectedId=remap.get(selectedId)||selectedId;if(!selectedGroupId){const group=masterGroups.find(g=>g.id===get(selectedId).groupId);if(group)group.collapsed=false}showSelected();persist();document.getElementById('phaseMasters').dispatchEvent(new Event('reveal-master-selection'));notify('同じ設定のフィールドを'+remap.size+'件統合しました');return remap.size;
+  const layout=units();for(const unit of layout)if(unit.group)unit.items=unit.items.filter(item=>!remap.has(item.id));writeUnits(layout.filter(unit=>unit.group||!remap.has(unit.item.id)));selectedId=remap.get(selectedId)||selectedId;if(!selectedGroupId){const group=masterGroups.find(g=>g.id===get(selectedId).groupId);if(group)group.collapsed=false}persist();showSelected();document.getElementById('phaseMasters').dispatchEvent(new Event('reveal-master-selection'));notify('同じ設定のフィールドを'+remap.size+'件統合しました');return remap.size;
  }
  function canCombineImagePhases(){
   if(active||boardReadOnly||window.Bolxiv.pngPreview?.active||selectedPhaseIndexes.length<2||selectedPhaseIndexes.length>4)return false;
@@ -180,27 +175,26 @@ window.Bolxiv.phaseMasters=(()=>{
    }
   }
   const notes=indexes.map((index,tile)=>data.pageNotes[index]?['左上','右上','左下','右下'][tile]+' · '+data.pageNames[index]+'\n'+data.pageNotes[index]:'').filter(Boolean).join('\n\n');
-  recordHistory();
+  stageLayoutHistory();const edit={board:data};
   const master=newMaster(name,{...source,pageBoardShapes:'image4',pageFieldSizes:tileSize,
    pageFieldTileImageIds:Array.from({length:4},(_,tile)=>tile<indexes.length?'':null),
    pageFieldGuides:{...guide,reference:{...tileSize,shape:'image4'},shapes}
   });
   const index=data.pages.length;
-  data.pages.push(items);data.pageNames.push(name);data.pageNotes.push(notes);data.pageGroupIds.push(null);data.pageMasterIds.push(master.id);
+  const entry=emptyLayoutPhase({sequenceId:'seq-'+createObjectId()});Object.assign(entry,{pages:items,pageNames:name,pageNotes:notes,pageMasterIds:master.id});insertLayoutPhase(data,index,entry);
   data.page=index;data.activePhaseGroup=null;selectedPhaseIndexes=[];selectedIds=[];selected=null;
-  openPhaseListForCreation(index);renderAndSave();revealCreatedPhase(index);
+  const result=finishLayoutStructureEdit(edit);openPhaseListForCreation(index);presentLayoutStructureChange(result);revealCreatedPhase(index);
   notify(indexes.length+'つのフェーズから2×2フェーズを作成しました');
  }
- function assign(id){if(active||boardReadOnly||window.Bolxiv.pngPreview?.active||phaseComparisonActive()||data.activePhaseGroup)return;recordHistory();data.pageMasterIds[data.page]=get(id).id;apply(data);renderAndSave()}
+ function assign(id){if(active||boardReadOnly||window.Bolxiv.pngPreview?.active||phaseComparisonActive()||data.activePhaseGroup)return;const target=get(id).id;if(data.pageMasterIds[data.page]===target){if(window.BolxivSaveStatus.get('content')==='未保存')persist();return}const edit=beginLayoutStructureEdit();data.pageMasterIds[data.page]=target;apply(data);presentLayoutStructureChange(finishLayoutStructureEdit(edit))}
  masterGroups=(window.boardPhaseMasterGroupsInitial||[]).map(g=>({...g}));window.boardPhaseMasterGroupsInitial=null;const saved=window.boardPhaseMastersInitial||[];window.boardPhaseMastersInitial=null;
  for(const entry of saved){if(entry.id===INITIAL)continue;masters.push({id:entry.id,name:String(entry.name||'フィールド'),settings:clean(entry.settings),...(masterGroups.some(g=>g.id===entry.groupId)?{groupId:entry.groupId}:{})})}
- const original=data;for(const board of contentBoards){data=board;normalizePageNames();ensure(board,!firstRun&&!Array.isArray(board.pageMasterIds))}data=original;
- return {INITIAL,keys,all,get,ensure,apply,state,imageBoards,exportPayload,prepareImport,acceptImport,record,history(forward){if(masterHistory(forward))notify(forward?'フィールドの編集をやり直しました':'フィールドの編集を元に戻しました')},commit,enter,leave,select,add,cancelAddition,rename,remove,move,mergeDuplicates,unusedFieldIds,removeUnusedFields,assign,canCombineImagePhases,combineImagePhases,units,selectGroup,addGroup,renameGroup,toggleGroup,ungroup,moveIntoGroup,moveGroup,moveBeforeGroup,moveToEnd,groupRecords:()=>clone(masterGroups),get selectedGroupId(){return selectedGroupId},get active(){return active},get selectedId(){return selectedId},get locked(){return active&&(selectedId===INITIAL||!!selectedGroupId)},get canUndo(){return past.length>0},get canRedo(){return next.length>0},records:()=>clone(masters),restoreRecords:(value,groups=[],resetHistory=false)=>{masters=clone(value);masterGroups=clone(groups);selectedGroupId=null;if(resetHistory){past=[];next=[]}},paint:()=>refreshUI(),set confirmRemoval(fn){confirmRemoval=fn},set refresh(fn){refreshUI=fn},get editorBoard(){return editorBoard}};
+ for(const board of contentBoards){normalizeLayoutFields(board);migrateBoardImages(board);ensure(board,!firstRun&&!Array.isArray(board.pageMasterIds))}
+ return {INITIAL,keys,all,get,ensure,apply,state,readState,imageBoards,exportPayload,prepareImport,acceptImport,captureImportState,restoreImportState,record,history(forward){if(masterHistory(forward))notify(forward?'フィールドの編集をやり直しました':'フィールドの編集を元に戻しました')},performCommit,commit,enter,leave,select,add,cancelAddition,rename,remove,move,mergeDuplicates,unusedFieldIds,removeUnusedFields,assign,canCombineImagePhases,combineImagePhases,units,selectGroup,addGroup,renameGroup,toggleGroup,ungroup,moveIntoGroup,moveGroup,moveBeforeGroup,moveToEnd,groupRecords:()=>clone(masterGroups),get selectedGroupId(){return selectedGroupId},get active(){return active},get selectedId(){return selectedId},get locked(){return active&&(selectedId===INITIAL||!!selectedGroupId)},get canUndo(){return past.length>0},get canRedo(){return next.length>0},records:()=>clone(masters),restoreRecords:(value,groups=[],resetHistory=false)=>{masters=clone(value);masterGroups=clone(groups);selectedGroupId=null;if(resetHistory){past=[];next=[]}},paint:()=>refreshUI(),set confirmRemoval(fn){confirmRemoval=fn},set refresh(fn){refreshUI=fn},get editorBoard(){return editorBoard}};
 })();
 
 window.Bolxiv.initializePhaseMasterUI=()=>{
  let masterRowsCache=null;
- const originalName=document.getElementById('phaseNameInput');if(originalName)originalName.closest('.field').hidden=true;
  const pm=window.Bolxiv.phaseMasters,$=selector=>document.querySelector(selector),heading=$('.content-heading-row'),toggle=document.createElement('button');
  toggle.id='phaseMasterModeToggle';toggle.type='button';toggle.className='btn iconbtn content-history-button';toggle.title='フィールドへ切り替え';toggle.setAttribute('aria-label',toggle.title);toggle.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h15l-4-4M20 17H5l4 4"/></svg>';heading.insertBefore(toggle,heading.children[1]||null);toggle.onclick=()=>pm.active?pm.leave():openUsedField();
  function sizeModeTitle(){const title=$('#toggleContent'),style=getComputedStyle(title),probe=document.createElement('span');probe.textContent='フィールド';Object.assign(probe.style,{position:'absolute',visibility:'hidden',whiteSpace:'pre',font:style.font,letterSpacing:style.letterSpacing});document.body.append(probe);let width=0;for(const label of ['コンテンツ','フィールド']){probe.textContent=label;width=Math.max(width,probe.getBoundingClientRect().width)}heading.style.setProperty('--mode-title-width',Math.ceil(width+(parseFloat(style.paddingLeft)||0)+(parseFloat(style.borderLeftWidth)||0)+(parseFloat(style.borderRightWidth)||0))+'px');probe.remove();masterRowsCache=null}sizeModeTitle();document.fonts.ready.then(sizeModeTitle);window.addEventListener('resize',sizeModeTitle);
@@ -208,7 +202,36 @@ window.Bolxiv.initializePhaseMasterUI=()=>{
  const {section:listPanel}=createStaticPanel({id:'phaseMasterListPanel',title:'フィールドリスト',titleId:'phaseMasterListToggle',bodyId:'phaseMasterRowsPanel',listId:'phaseMasters',actions:[{id:'addPhaseMaster',label:'フィールドを追加',text:'＋'},{id:'duplicatePhaseMaster',label:'フィールドを複製',copy:true}]});
  $('#contentPanel').append(listPanel);$('#duplicatePhaseMaster').innerHTML=$('#copyPage').querySelector('svg').outerHTML;$('#duplicatePhaseMaster').onclick=()=>createMaster(true);
  const phase=document.createElement('div');phase.id='phaseMasterAssignment';phase.innerHTML='<div class="field"><label for="phaseMasterSelect">フィールド</label><div class="phase-field-selection"><select id="phaseMasterSelect"></select><button type="button" id="editUsedField" class="btn iconbtn" title="使用フィールドを編集" aria-label="使用フィールドを編集"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z"/></svg></button></div></div>';
- phase.prepend(createPropertyTextField({id:'phaseMasterPhaseName',label:'フェーズ名',onCommit(raw,event){const value=raw.trim(),original=data.pageNames[data.page];event.target.value=value||original;if(!value||value===original)return;recordHistory();data.pageNames[data.page]=value;renderAndSave()}}).field);$('#layoutPropertiesPanel').before(phase);$('#phaseMasterSelect').onchange=e=>pm.assign(e.target.value);$('#editUsedField').onclick=()=>{if(!$('#editUsedField').disabled)openUsedField()};
+ let nameSession=null,compositionSession=null;
+ const currentName=(context=currentBoardContext())=>context.board.pageNames[context.board.page]||'';
+ function currentNameTarget(context=currentBoardContext()){const board=editablePhaseNameBoard(context);return board&&!board.activePhaseGroup?phaseNameTarget(board,board.page):null}
+ function sessionMatches(target,name=currentName()){return !!target&&nameSession?.target.board===target.board&&nameSession.target.phase===target.phase&&nameSession.before===name}
+ function startNameSession(target,name=currentName()){nameSession=target?{target,before:name,dirty:false}:null}
+ const nameField=createPropertyTextField({id:'phaseMasterPhaseName',label:'フェーズ名',commitUnchanged:true,onCommit(raw){
+  const target=currentNameTarget();
+  if(!sessionMatches(target)||!nameSession.dirty&&raw!==nameSession.before){paintPhaseNameProperty();return}
+  nameSession.dirty=false;
+  commitPhaseNameChange(nameSession.target,raw);
+  paintPhaseNameProperty();
+ },restoreOnEscape(){nameSession=null;return currentName()}});
+ const phaseNameInput=nameField.input;
+ function paintPhaseNameProperty(context=currentBoardContext()){
+  const target=currentNameTarget(context),name=currentName(context),focused=document.activeElement===phaseNameInput;
+  if(!focused||!sessionMatches(target,name)){
+   phaseNameInput.value=name;startNameSession(focused?target:null,name);
+  }else if(!nameSession.dirty)phaseNameInput.value=nameSession.before;
+ }
+ phaseNameInput.addEventListener('focus',()=>startNameSession(currentNameTarget()));
+ phaseNameInput.addEventListener('blur',()=>{nameSession=null;compositionSession=null;paintPhaseNameProperty()});
+ phaseNameInput.addEventListener('compositionstart',()=>{compositionSession=nameSession});
+ phaseNameInput.addEventListener('compositionend',()=>{if(compositionSession!==nameSession){if(nameSession)nameSession.dirty=false;paintPhaseNameProperty()}});
+ phaseNameInput.addEventListener('input',event=>{
+  const composing=event.isComposing||['insertCompositionText','insertFromComposition'].includes(event.inputType);
+  if(sessionMatches(currentNameTarget())&&(!composing||compositionSession===nameSession))nameSession.dirty=true;
+  else{if(nameSession)nameSession.dirty=false;paintPhaseNameProperty()}
+ });
+ window.Bolxiv.paintPhaseNameProperty=paintPhaseNameProperty;
+ phase.prepend(nameField.field);$('#layoutPropertiesPanel').before(phase);$('#phaseMasterSelect').onchange=e=>pm.assign(e.target.value);$('#editUsedField').onclick=()=>{if(!$('#editUsedField').disabled)openUsedField()};
  function revealMasterSelection(){const reveal=()=>{const row=pm.selectedGroupId?[...$('#phaseMasters').querySelectorAll('.phase-group-heading')].find(n=>n.dataset.masterGroupId===pm.selectedGroupId):[...$('#phaseMasters').querySelectorAll('.page-tab')].find(n=>n.dataset.masterId===pm.selectedId);if(row)revealMovedListItems($('#phaseMasters'),[row])};reveal();requestAnimationFrame(reveal)}
  $('#phaseMasters').addEventListener('reveal-master-selection',revealMasterSelection);
  function openUsedField(){if(pm.active)return;const id=data.pageMasterIds?.[data.page]||pm.INITIAL;pm.enter();if(!pm.active)return;pm.select(id);revealMasterSelection()}
@@ -309,11 +332,8 @@ window.Bolxiv.initializePhaseMasterUI=()=>{
  tileControls.querySelector('[data-common]').onclick=()=>chooseTileImage('image4-common');
  replace.onclick=()=>chooseTileImage('image4-tile-'+selectedTile);
  function setTileImage(value){
-  pm.record();
-  const ids=data.pageFieldTileImageIds[data.page];
-  while(ids.length<=selectedTile)ids.push('');
-  ids[selectedTile]=value;
-  renderAndSave();
+  const ids=fieldTileImages(data.pageFieldTileImageIds[data.page],selectedTile,value);
+  presentFieldSettingsChange(performFieldSettingsChange({pageFieldTileImageIds:ids}));
  }
  reset.onclick=()=>{if(!tileControls.hidden&&!reset.disabled)setTileImage('')};
  empty.onclick=()=>{if(!tileControls.hidden&&!empty.disabled)setTileImage(null)};
@@ -324,7 +344,8 @@ window.Bolxiv.initializePhaseMasterUI=()=>{
    const title='フィールド：'+pm.get(pm.selectedId).name;$('#selectionTitle').textContent=title;$('#guideEditorTitle').textContent=title;guide.querySelector('.guide-properties-title').childNodes[0].textContent='フィールドプロパティ';
    if(!$('#phaseMasters .page-tab-input,#phaseMasters .phase-group-rename')&&!reuseMasterRows(items,rowsSignature)){$('#phaseMasters').replaceChildren(...items.map((item,index)=>{const {row,index:number,label:name,action:more}=createListItemView({model:{name:item.name,number:(usage.get(item.id)||0),active:!pm.selectedGroupId&&item.id===pm.selectedId,selected:!pm.selectedGroupId&&item.id===pm.selectedId},select:()=>pm.select(item.id),resolveRow:()=>[...$('#phaseMasters').querySelectorAll('.page-tab')].find(row=>row.dataset.masterId===item.id),ignoreSelect:'.page-tab-x,input,textarea',keyboardTargetOnly:true,stopActionPropagation:false,action:e=>{if(matchMedia('(max-width:850px)').matches)openMenu(e,item.id,more);else{pm.select(item.id);pm.remove()}},context:e=>openMenu(e,item.id)});row.dataset.masterId=item.id;row.title=item.name+'\nクリックで選択、右クリック／長押しで操作メニュー'+(item.id===pm.INITIAL?'':'、ドラッグで並べ替え');row.draggable=index>0&&matchMedia('(min-width:851px)').matches;row.ondragstart=e=>{if(e.target.closest('input,.page-tab-x')){e.preventDefault();return}draggingMaster=item.id;e.dataTransfer.setData('application/x-phase-master',item.id);e.dataTransfer.effectAllowed='move'};const usageCount=(usage.get(item.id)||0);number.textContent=String(usageCount).padStart(2,'0');number.title=usageCount+'フェーズで使用';number.setAttribute('aria-label',number.title);number.draggable=index>0;number.ondragstart=e=>{draggingMaster=item.id;e.dataTransfer.setData('application/x-phase-master',item.id);e.dataTransfer.effectAllowed='move'};name.title=item.name;const phone=matchMedia('(max-width:850px)').matches;more.className=phone?'page-tab-x phone-row-actions':'page-tab-x';more.textContent=phone?'…':'×';more.disabled=!phone&&item.id===pm.INITIAL;if(more.disabled){more.style.visibility='hidden';more.setAttribute('aria-hidden','true')}more.setAttribute('aria-label',item.name+(phone?'の操作':'を削除'));row.ondragover=e=>{if(!e.dataTransfer.types.some(type=>['application/x-phase-master','application/x-phase-master-group'].includes(type)))return;clearMasterDrop();if(e.dataTransfer.types.includes('application/x-phase-master-group')&&item.groupId)return;const after=e.clientY>=row.getBoundingClientRect().top+row.getBoundingClientRect().height/2;const source=draggingMaster||e.dataTransfer.getData('application/x-phase-master');if(item.id===source||item.id===pm.INITIAL&&!after)return;e.preventDefault();e.dataTransfer.dropEffect='move';row.classList.add(after?'drop-after':'drop-before')};row.ondrop=e=>{e.preventDefault();if(e.dataTransfer.types.includes('application/x-phase-master-group')){const after=e.clientY>=row.getBoundingClientRect().top+row.getBoundingClientRect().height/2;clearMasterDrop();pm.moveGroup(e.dataTransfer.getData('application/x-phase-master-group')||draggingMasterGroup,item.id,after);return}if(!e.dataTransfer.types.includes('application/x-phase-master'))return;const after=e.clientY>=row.getBoundingClientRect().top+row.getBoundingClientRect().height/2;clearMasterDrop();pm.move(e.dataTransfer.getData('application/x-phase-master')||draggingMaster,item.id,after);draggingMaster=null};return row}));
    renderMasterGroups();masterRowsCache={signature:rowsSignature,items:items.slice(),nodes:[...$('#phaseMasters').children]};}document.body.classList.toggle('master-group-selected',!!pm.selectedGroupId);groupSettings.hidden=!pm.selectedGroupId;if(pm.selectedGroupId){const group=pm.groupRecords().find(g=>g.id===pm.selectedGroupId);if(document.activeElement!==$('#masterGroupName'))$('#masterGroupName').value=group.name;$('#selectionTitle').textContent='フィールドグループ：'+group.name;$('#guideEditorTitle').textContent='フィールドグループ：'+group.name;}$('#duplicatePhaseMaster').disabled=!!pm.selectedGroupId;body.classList.toggle('phase-master-locked',pm.locked);body.inert=pm.locked;updateHistoryButtons();
-  }else{document.body.classList.remove('master-group-selected');groupSettings.hidden=true;body.inert=false;if(fields.parentNode!==home)placeholder.after(fields);fields.hidden=true;fields.inert=false;masterName.hidden=true;const select=$('#phaseMasterSelect');updateMasterOptions(select,pm.all());select.value=data.pageMasterIds?.[data.page]||pm.INITIAL;select.disabled=boardReadOnly||!!window.Bolxiv.pngPreview?.active||phaseComparisonActive()||!!data.activePhaseGroup;if(document.activeElement!==$('#phaseMasterPhaseName'))$('#phaseMasterPhaseName').value=data.pageNames[data.page];$('#phaseMasterPhaseName').disabled=select.disabled;$('#editUsedField').disabled=select.disabled;}
+  }else{document.body.classList.remove('master-group-selected');groupSettings.hidden=true;body.inert=false;if(fields.parentNode!==home)placeholder.after(fields);fields.hidden=true;fields.inert=false;masterName.hidden=true;const select=$('#phaseMasterSelect');updateMasterOptions(select,pm.all());select.value=data.pageMasterIds?.[data.page]||pm.INITIAL;select.disabled=boardReadOnly||!!window.Bolxiv.pngPreview?.active||phaseComparisonActive()||!!data.activePhaseGroup;$('#phaseMasterPhaseName').disabled=select.disabled;$('#editUsedField').disabled=select.disabled;}
+  paintPhaseNameProperty();
   refreshTileControls();
   if(active&&focusedMaster&&document.activeElement===document.body)[...$('#phaseMasters').querySelectorAll('.page-tab')].find(row=>row.dataset.masterId===focusedMaster)?.focus({preventScroll:true});
  }
@@ -346,6 +367,6 @@ window.Bolxiv.initializePhaseMasterUI=()=>{
  pm.refresh=refresh;refresh();window.dispatchEvent(new Event('phase-properties-toggle'));
  // Compare the complete current-format state against the original stored data.
  boardSaveSuspended=false;save();
- const originalRender=render;render=function(...args){if(!pm.active)pm.ensure(data,false,true);const result=originalRender(...args);refresh();return result};
+ const originalRender=render;render=function(...args){const result=originalRender(...args);refresh();return result};
  document.addEventListener('keydown',event=>{if(!pm.active||event.target.closest('input,textarea,select'))return;if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();pm.history(event.key.toLowerCase()==='y'||event.shiftKey)}},true);
 };

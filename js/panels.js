@@ -14,7 +14,7 @@
   if(spin.min!=='')value=Math.max(Number(spin.min),value);
   if(spin.max!=='')value=Math.min(Number(spin.max),value);
   spin.value=String(value);current.dirty=false;
-  if(!['groupScaleNumber','groupSpacingNumber'].includes(spin.id)&&spin.closest('#inspector')&&spin.value!==current.saved&&!spin.dataset.historyPushed){recordHistory();spin.dataset.historyPushed='true'}
+  if(!['groupScaleNumber','groupSpacingNumber'].includes(spin.id)&&spin.closest('#inspector')&&spin.value!==current.saved&&!spin.dataset.historyPushed){if(spin._objectPropertyBegin)spin._objectPropertyBegin();else{recordHistory();spin.dataset.historyPushed='true'}}
   applying=true;
   try{spin.dispatchEvent(new Event('input',{bubbles:true}));spin.dispatchEvent(new Event('change',{bubbles:true}))}
   finally{applying=false;current.saved=spin.value}
@@ -166,6 +166,10 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
  const reading=document.createElement('div');reading.className='phase-memo-reading';reading.hidden=true;input.after(reading);
  let session=null,restorePropertiesAfterMemo=false,phoneReading=false,phoneNoteOpen=false,noteScrollFrame=0;
  let lastNoteContent=activeContent,lastNotePage=data.page,lastNoteGroup=data.activePhaseGroup,groupMemoState=null;
+ function paintPhaseMemoName(index=noteIndex(),value=data.pageNotes?.[index]||'',board=data){
+  phase.textContent=String(index+1).padStart(2,'0')+' '+(board.pageNames[index]||'');phase.title=phase.textContent;
+  const summary=memo.querySelector('summary');summary.title=phase.textContent+'\nフェーズノートを開閉'+(value?'\n'+value:'\nノートは未記入です');preview.title=summary.title;
+ }
  function sync(){
   const phaseChanged=lastNoteContent!==activeContent||lastNotePage!==data.page||lastNoteGroup!==data.activePhaseGroup;
   lastNoteContent=activeContent;lastNotePage=data.page;lastNoteGroup=data.activePhaseGroup;
@@ -211,8 +215,7 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
   if(phaseChanged){cancelAnimationFrame(noteScrollFrame);noteScrollFrame=requestAnimationFrame(()=>{noteScrollFrame=0;(reading.hidden?input:reading).scrollTop=0})}
   input.readOnly=groupSelected||(boardReadOnly&&!window.Bolxiv?.pngPreview?.active)||(phaseComparisonActive()&&!outputEditing);
   input.setAttribute('aria-label','フェーズ'+String(index+1).padStart(2,'0')+'のノート');
-  phase.textContent=String(index+1).padStart(2,'0')+' '+(data.pageNames[index]||'');phase.title=phase.textContent;
-  preview.textContent=value.trim().replace(/\s+/g,' ')||'未記入';const summary=memo.querySelector('summary');summary.title=phase.textContent+'\nフェーズノートを開閉'+(value?'\n'+value:'\nノートは未記入です');preview.title=summary.title;
+  preview.textContent=value.trim().replace(/\s+/g,' ')||'未記入';paintPhaseMemoName(index,value);
   if(groupMemoState!==null){memo.open=groupMemoState.open;phoneNoteOpen=groupMemoState.phoneNoteOpen;groupMemoState=null}
   if(session&&(session.board!==data||session.page!==noteIndex()))session=null;
  }
@@ -238,13 +241,13 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
   if(data.activePhaseGroup||(boardReadOnly&&!window.Bolxiv?.pngPreview?.active)||window.Bolxiv?.pngPreview?.saving||(phaseComparisonActive()&&!outputNoteEditing())){sync();return}
   if(input.value===(data.pageNotes?.[noteIndex()]||''))return;
   if(!session||session.board!==data||session.page!==noteIndex())session={board:data,page:noteIndex(),before:JSON.stringify(data),started:false};
-  const startsHistory=!session.started;
-  if(startsHistory){recordHistory(session.before);session.started=true}
-  data.pageNotes??=data.pages.map(()=>'');data.pageNotes[noteIndex()]=input.value;
-  if(startsHistory)updateHistoryButtons();
-  scheduleNoteSave();
+  const result=performPhaseNoteChange(session,input.value,noteIndex());
+  publishEditSaveNotice(result);
+  if(result.status!=='changed')return;
+  if(result.startsHistory)paintHistoryButtons();
   if(!event.isComposing)window.Bolxiv?.pngPreview?.scheduleNoteRefresh();
  });
+ window.Bolxiv.paintPhaseMemoName=paintPhaseMemoName;
  const renderBeforeMemo=render;render=function(){renderBeforeMemo();sync()};
  new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});
  desktop.addEventListener('change',()=>{
@@ -455,10 +458,9 @@ function phoneReaderLayoutMetrics(panel,footerHeight,rowHeight,zoom=boardDisplay
  function stopObjectDrag(){
   if(tapPlacementGesture){const id=tapPlacementGesture.id;tapPlacementGesture=null;hideTouchPlacementPreview();if(stage.hasPointerCapture(id))stage.releasePointerCapture(id)}
   const previous=drag,hadSelection=selected!==null||selectedIds.length>0;
-  drag=null;selected=null;selectedIds=[];
+  drag=null;
   previous?.box?.remove();clearAlignmentGuides();stage.classList.remove('ctrl-copy');
-  if(previous?.beforeData)data=JSON.parse(previous.beforeData);
-  if(previous)renderAndSave();else if(hadSelection)render();
+  if(previous&&currentBoardContext().editable){const result=performLayoutPointerCancellation(previous);if(result.status==='changed')presentLayoutStructureChange(result);else{selected=null;selectedIds=[];presentObjectSelectionChange()}}else{selected=null;selectedIds=[];if(previous?.beforeData)restoreLegacyPointerSnapshot(previous);if(previous)renderAndSave();else if(hadSelection)presentObjectSelectionChange()}
  }
  const canvasTouch=touch=>viewport.contains(touch.target)||!!touch.target.closest?.('.obj,.controlbox,#boardZoomSpace');
  window.addEventListener('touchstart',event=>{
@@ -627,8 +629,8 @@ function createPhoneListPropertyBar(options){return createPanelView(options)}
  ];
  const mobileSteps=[
   {...steps[0],text:'オブジェクト欄の見出し左の図形ボタンを押し、的のアイコン「AoE」から円範囲をタップします。続いてキャンバスをタップして配置してください。',target:()=>document.querySelector('.layout').classList.contains('phone-materials-open')?document.querySelector('.left .tool[data-tool="circle"]'):document.querySelector('.phone-material-pin')},
-  {...steps[1],enter:()=>{const item=circle();if(item){selected=item.id;selectedIds=[item.id];renderSelectionOnly()}const host=get('objectLayerPanel');if(host.dataset.objectTab!=='properties')get('toggleLayers').parentElement.querySelector('.phone-list-property-change').click();if(get('toggleInspector').getAttribute('aria-expanded')!=='true')get('toggleInspector').click()},text:'円範囲をタップして選び、画面下の「プロパティ」でサイズのスライダーを右へ動かし、150px以上にします。「リスト」が表示中なら切り替えボタン、「＋」ならそれを押して欄を開いてください。',target:()=>get('widthInput')?.getClientRects().length?get('widthInput'):document.querySelector('#objectLayerPanel .phone-object-tabs .phone-list-property-change')},
-  {...steps[2],enter:()=>{steps[2].enter();const item=circle();if(item){selected=item.id;selectedIds=[item.id];renderSelectionOnly()}},title:'指で移動する',text:'選択した円範囲の十字矢印をつかみ、別の場所へ動かしてください。',target:()=>document.querySelector('.move-handle')||document.querySelector('#objects .obj')},
+  {...steps[1],enter:()=>{const item=circle();if(item){selected=item.id;selectedIds=[item.id];presentObjectSelectionChange()}const host=get('objectLayerPanel');if(host.dataset.objectTab!=='properties')get('toggleLayers').parentElement.querySelector('.phone-list-property-change').click();if(get('toggleInspector').getAttribute('aria-expanded')!=='true')get('toggleInspector').click()},text:'円範囲をタップして選び、画面下の「プロパティ」でサイズのスライダーを右へ動かし、150px以上にします。「リスト」が表示中なら切り替えボタン、「＋」ならそれを押して欄を開いてください。',target:()=>get('widthInput')?.getClientRects().length?get('widthInput'):document.querySelector('#objectLayerPanel .phone-object-tabs .phone-list-property-change')},
+  {...steps[2],enter:()=>{steps[2].enter();const item=circle();if(item){selected=item.id;selectedIds=[item.id];presentObjectSelectionChange()}},title:'指で移動する',text:'選択した円範囲の十字矢印をつかみ、別の場所へ動かしてください。',target:()=>document.querySelector('.move-handle')||document.querySelector('#objects .obj')},
   {...steps[3],text:'キャンバス左側の矢印からコンテンツを開き、フェーズリスト見出しの複製から「このコンテンツに複製」をタップしてください。',target:()=>document.querySelector('.layout').classList.contains('phone-content-open')?get('copyPage'):document.querySelector('.phone-content-icon')},
   {...steps[4],text:'コンテンツを開き、フェーズリスト見出しの切り替えボタンで「プロパティ」を表示し、下の「フェーズノート」に「ここで集合」など短いメモを入力してください。',target:phaseNoteTarget},
   {...steps[5],text:'キーボードを閉じ、コンテンツを開いたまま画面上部の「元に戻す」、続けて「やり直す」をタップしてください。ノートが元どおりになれば完了です。',target:()=>get(session.sawUndo?'redo':'undo')}
@@ -712,16 +714,14 @@ function createPhoneListPropertyBar(options){return createPanelView(options)}
   if(desktop.matches&&session.collapsed)get('contentObjectPin').click();
   session.sections=['toggleBattlePages','toggleInspector'].map(id=>({id,open:get(id).getAttribute('aria-expanded')==='true'}));for(const section of session.sections)if(!section.open)get(section.id).click();
   const board=parseImportedBoards(JSON.stringify({title:'チュートリアル：はじめの攻略図',pages:[[]],pageNames:['フェーズ1'],pageNotes:['']}))[0];board.tutorialPracticeId=id;
-  contentBoards[activeContent]=data;contentBoards.push(board);activeContent=contentBoards.length-1;data=board;restoreContentHistory();selected=null;selectedIds=[];selectedPhaseIndexes=[];phaseSelectionOwner=data;drag=null;selectPlacementTool('select');
-  renderAndSave();if(session.kind==='sequence')resetSequenceLesson();const aoeToggle=document.querySelector('.accordion-toggle[aria-controls="aoePanel"]');if(aoeToggle.getAttribute('aria-expanded')!=='true')aoeToggle.click();document.body.classList.add('tutorial-active');fitBoardDisplayZoom();panel.hidden=false;showStep();timer=requestAnimationFrame(animateHighlight);
+  const result=installLayoutTutorialBoard(board);selectPlacementTool('select');
+  presentLayoutStructureChange(result);if(session.kind==='sequence')resetSequenceLesson();const aoeToggle=document.querySelector('.accordion-toggle[aria-controls="aoePanel"]');if(aoeToggle.getAttribute('aria-expanded')!=='true')aoeToggle.click();document.body.classList.add('tutorial-active');fitBoardDisplayZoom();panel.hidden=false;showStep();timer=requestAnimationFrame(animateHighlight);
  }
  function finish(){
   if(!session)return;const previous=session;if(previous.kind==='sequence')window.Bolxiv.motion?.discardTutorial(data);cancelAnimationFrame(timer);timer=null;session=null;panel.hidden=true;highlight.hidden=true;document.body.classList.remove('tutorial-active','tutorial-content-step');if(!desktop.matches){if(document.querySelector('.layout').classList.contains('phone-materials-open'))document.querySelector('.phone-content-icon').click();if(document.querySelector('.layout').classList.contains('phone-content-open'))document.querySelector('.phone-content-close').click()}
-  cancelScheduledBoardSave();contentBoards[activeContent]=data;storeContentHistory();contentBoards=contentBoards.filter(board=>board.tutorialPracticeId!==previous.id);
-  const at=contentBoards.indexOf(previous.home);activeContent=at>=0?at:Math.max(0,Math.min(previous.homeIndex,contentBoards.length-1));data=contentBoards[activeContent];restoreContentHistory();
-  selected=previous.selected;selectedIds=previous.selectedIds.filter(id=>current().some(item=>item.id===id));selectedPhaseIndexes=previous.phases.filter(i=>i<data.pages.length);phaseSelectionOwner=data;drag=null;selectPlacementTool('select');
+  restoreLayoutTutorialBoard(previous);selectPlacementTool('select');
   const layout=document.querySelector('.layout');if(document.querySelector('.left').classList.contains('pinned')!==previous.pinned)get('leftRailToggle').click();if(layout.classList.contains('content-collapsed')!==previous.collapsed)get('contentObjectPin').click();if(boardReadOnly!==previous.wasReadOnly)window.Bolxiv.setMode(previous.wasReadOnly?'view':'edit');
-  boardSaveSuspended=false;renderAndSave();flushScheduledBoardSave();get('operationGuideBtn').focus({preventScroll:true});
+  presentLayoutStructureChange(completeLayoutTutorialRestore());flushScheduledBoardSave();get('operationGuideBtn').focus({preventScroll:true});
   for(const section of previous.sections)if((get(section.id).getAttribute('aria-expanded')==='true')!==section.open)get(section.id).click();
   window.Bolxiv.motion?.resumeFromField(previous.sequenceState);
   if(previous.fieldState){const pm=window.Bolxiv.phaseMasters;pm.enter();pm.select(previous.fieldState.id);if(previous.fieldState.groupId)pm.selectGroup(previous.fieldState.groupId)}
